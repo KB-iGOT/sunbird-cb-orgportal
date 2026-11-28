@@ -4,19 +4,19 @@ import { MatSelect } from '@angular/material/select'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { ActivatedRoute, Router } from '@angular/router'
 import _ from 'lodash'
-import { Subject, of } from 'rxjs'
-import { switchMap, finalize } from 'rxjs/operators'
+import { Subject, forkJoin, of } from 'rxjs'
+import { switchMap, finalize, catchError, map } from 'rxjs/operators'
 import { MatDialog } from '@angular/material/dialog'
 import { BulkUploadOrgComponent } from '../../bulk-upload-org/bulk-upload-org.component'
-import { OrgHierarchyService } from '../../../../services/org-hierarchy.service'
+import { OrgHierarchyService, ORG_HIERARCHY_PAGE_LIMIT } from '../../../../services/org-hierarchy.service'
 import { environment } from '../../../../../../../../../../../src/environments/environment'
 import { LoaderService } from '../../../../../../../../../../../src/app/services/loader.service'
 
 @Component({
-    selector: 'ws-app-org-hierarchy-mapping',
-    templateUrl: './org-hierarchy-mapping.component.html',
-    styleUrls: ['./org-hierarchy-mapping.component.scss'],
-    standalone: false
+  selector: 'ws-app-org-hierarchy-mapping',
+  templateUrl: './org-hierarchy-mapping.component.html',
+  styleUrls: ['./org-hierarchy-mapping.component.scss'],
+  standalone: false
 })
 export class OrgHierarchyMappingComponent implements OnInit, AfterViewInit {
   @ViewChild('singleSelect') singleSelect!: MatSelect
@@ -29,7 +29,8 @@ export class OrgHierarchyMappingComponent implements OnInit, AfterViewInit {
   ]
   private destroy$ = new Subject<void>();
   bulkUploadRefresh: boolean = false
-  orgSearchData: any
+  /** First page of /org/v2/hierarchy/read for the logged in org, formatted for lib-tree-view */
+  orgHierarchyData: any = null
   orgReadData: any
   allOrganizations = [];
 
@@ -45,7 +46,7 @@ export class OrgHierarchyMappingComponent implements OnInit, AfterViewInit {
       // categoryDisplayName: 'Competency Area',
       // labelName: 'Competency Area',
       enableManageOrganization: true,
-      enableUpdateHierarchy: true,
+      enableMoveConnection: true,
       enabaleRemoveConnection: true,
       enableThreeDot: true,
       showSearch: true,
@@ -271,35 +272,43 @@ export class OrgHierarchyMappingComponent implements OnInit, AfterViewInit {
     })
   }
 
+  /** Downloads the sample bulk link file (GET /org/v2/hierarchy/bulk/link/{rootOrgId}/sample) */
   async downloadTemplate() {
-    const frameworkData: any = this.getselectedOrgData()
-    if (frameworkData && frameworkData.orgHierarchyFrameworkId) {
-      this.loaderService.changeLoaderState(true)
-      const fileData: any = await this.orgHieService.downloadSampleTemplate(frameworkData.orgHierarchyFrameworkId).toPromise().catch(_err => {
-        this.loaderService.changeLoaderState(false)
-        if (_err && _err.error && _err.error.params && _err.error.params.errMsg) {
-          this.snackbar.open(`${_err.error.params.errMsg}`)
-        }
-      })
-      if (fileData) {
+    const selectedOrg: any = this.getselectedOrgData()
+    const rootOrgId = this.orgHieService.getRootOrgId(selectedOrg)
+    if (!rootOrgId) {
+      return
+    }
+    this.loaderService.changeLoaderState(true)
+    try {
+      const res = await this.orgHieService.downloadSampleTemplate(rootOrgId).toPromise()
+      if (res && this.orgHieService.saveDownloadedFile(res, `org_hierarchy_sample_${rootOrgId}.xlsx`)) {
         this.snackbar.open(`Download successfully`)
       }
+    } catch (err) {
+      this.snackbar.open((await this.orgHieService.getErrorMessage(err)) || 'Unable to download the template')
+    } finally {
+      this.loaderService.changeLoaderState(false)
     }
   }
 
+  /** Exports the current hierarchy (GET /org/v2/hierarchy/bulk/link/{rootOrgId}/export) */
   async exportData() {
-    const frameworkData: any = this.getselectedOrgData()
-    if (frameworkData && frameworkData.orgHierarchyFrameworkId) {
-      this.loaderService.changeLoaderState(true)
-      const fileData: any = await this.orgHieService.exportFramework(frameworkData.orgHierarchyFrameworkId).toPromise().catch(_err => {
-        this.loaderService.changeLoaderState(false)
-        if (_err && _err.error && _err.error.params && _err.error.params.errMsg) {
-          this.snackbar.open(`${_err.error.params.errMsg}`)
-        }
-      })
-      if (fileData) {
-        this.snackbar.open(`Exported successfully for ${frameworkData.orgName}`)
+    const selectedOrg: any = this.getselectedOrgData()
+    const rootOrgId = this.orgHieService.getRootOrgId(selectedOrg)
+    if (!rootOrgId) {
+      return
+    }
+    this.loaderService.changeLoaderState(true)
+    try {
+      const res = await this.orgHieService.exportFramework(rootOrgId).toPromise()
+      if (res && this.orgHieService.saveDownloadedFile(res, `org_hierarchy_export_${rootOrgId}.xlsx`)) {
+        this.snackbar.open(`Exported successfully for ${selectedOrg.orgName || selectedOrg.channel || ''}`)
       }
+    } catch (err) {
+      this.snackbar.open((await this.orgHieService.getErrorMessage(err)) || 'Unable to export the hierarchy')
+    } finally {
+      this.loaderService.changeLoaderState(false)
     }
   }
 
@@ -340,23 +349,29 @@ export class OrgHierarchyMappingComponent implements OnInit, AfterViewInit {
     return allowedTypes.includes(file.type)
   }
 
+  /** Uploads a bulk link file (POST /org/v2/hierarchy/bulk/link/{rootOrgId}) */
   async uploadExcelFile(file: File) {
-    // Create form data
+    const rootOrgId = this.orgHieService.getRootOrgId(this.getselectedOrgData())
+    if (!rootOrgId) {
+      return
+    }
     const formData = new FormData()
     formData.append('file', file)
     this.loaderService.changeLoaderState(true)
     this.bulkUploadRefresh = true
-    const uploadFileRes = await this.orgHieService.uploadFreameworkTemplate(formData, this.getselectedOrgData()).toPromise().catch((_err: any) => {
+    try {
+      const uploadFileRes = await this.orgHieService.uploadFreameworkTemplate(formData, rootOrgId).toPromise()
+      if (this.orgHieService.isBulkUploadSuccess(uploadFileRes)) {
+        this.snackbar.open(`File uploaded successfully. Please check after 5 minutes for the results.`)
+      } else {
+        this.snackbar.open((uploadFileRes?.params?.errmsg || uploadFileRes?.params?.errMsg) || 'Unable to upload the file')
+      }
+    } catch (err) {
+      this.snackbar.open((await this.orgHieService.getErrorMessage(err)) || 'Unable to upload the file')
+    } finally {
       this.loaderService.changeLoaderState(false)
       this.bulkUploadRefresh = false
-      if (_err && _err.error && _err.error.params && _err.error.params.errMsg) {
-        this.snackbar.open(`${_err.error.params.errMsg}`)
-      }
-    })
-
-    if (uploadFileRes && uploadFileRes.result && uploadFileRes.result.fileName) {
-      this.loaderService.changeLoaderState(false)
-      this.snackbar.open(`File uploaded successfully. Please check after 5 minutes for the results.`)
+      this.clearFileInput()
     }
   }
 
@@ -389,81 +404,97 @@ export class OrgHierarchyMappingComponent implements OnInit, AfterViewInit {
       this.parentOrgReadData?.sbOrgType?.toLowerCase() === 'state')
   }
 
-  getOrgReadAndDetails() {
-    const requestBody = {
-      request: {
-        organisationId: this.orgId,
-      }
-    }
+  /**
+   * Reads the logged in org (org/v1/read) and its hierarchy (POST /org/v2/hierarchy/read/{orgId}) in parallel.
+   * The hierarchy API only needs the org id, so the same call is made for an L0 (ministry / state) org and for a
+   * child org (its tree starts at the child org). The formatted first page is passed to lib-tree-view, which loads
+   * further pages on scroll and runs the column searches itself.
+   * The L0 org is still read for a child org: the page needs it for the role checks and as the tree's root org.
+   * Resolves once everything is loaded (or failed).
+   */
+  getOrgReadAndDetails(): Promise<void> {
+    this.orgHierarchyData = null
     this.loaderService.changeLoaderState(true)
-    this.orgHieService.getOrgReadData(requestBody).pipe(
-      switchMap((res: any) => {
-        if (res && res.params && res.params.status.toLowerCase() === 'success') {
-          this.orgReadData = res.result?.response || null
-          if (res.result?.response && (res.result?.response?.ministryOrStateType?.toLowerCase() === 'ministry' ||
-            res.result?.response?.ministryOrStateType?.toLowerCase() === 'state')) {
-            const reqBody = {
-              request: {
-                organisationId: res.result?.response?.ministryOrStateId || '',
-              }
+    return new Promise<void>(resolve => {
+      forkJoin({
+        orgRes: this.orgHieService.getOrgReadData({ request: { organisationId: this.orgId } }),
+        // the tree can still read the hierarchy itself, so a failure here is not fatal
+        hierarchyRes: this.orgHieService.readOrgHierarchy(this.orgId, {
+          query: '', offset: 0, limit: ORG_HIERARCHY_PAGE_LIMIT, countDescendants: false, levelRequired: true,
+        }).pipe(catchError(() => of(null))),
+      }).pipe(
+        switchMap(({ orgRes, hierarchyRes }) => {
+          if (!(orgRes && orgRes.params && (orgRes.params.status || '').toLowerCase() === 'success' && orgRes.result?.response)) {
+            if (orgRes?.error?.params?.errMsg) {
+              this.snackbar.open(`${orgRes.error.params.errMsg}`)
             }
-            return this.orgHieService.getOrgReadData(reqBody).pipe(
-              switchMap((parentRes: any) => {
-                this.parentOrgReadData = parentRes.result?.response || null
-                if (this.parentOrgReadData) {
-                  const secondRequestBody = {
-                    request: {
-                      filters: {
-                        status: 1,
-                        ministryOrStateType: this.parentOrgReadData.sbOrgType,
-                        ministryOrStateId: this.parentOrgReadData.ministryOrStateId
-                      }
-                    }
-                  }
-                  this.organizationCtrl.setValue(this.parentOrgReadData.ministryOrStateId)
-                  return this.orgHieService.getOrganizationDetails(secondRequestBody)
-                } else {
-                  return of(null)
-                }
-              })
-            )
-          } else {
-            this.orgReadData = res.result?.response || null
-            if (this.orgReadData) {
-              const secondRequestBody = {
-                request: {
-                  filters: {
-                    status: 1,
-                    ministryOrStateType: this.orgReadData.sbOrgType,
-                    ministryOrStateId: this.orgReadData.rootOrgId
-                  }
-                }
-              }
-              this.organizationCtrl.setValue(this.orgReadData.rootOrgId)
-              return this.orgHieService.getOrganizationDetails(secondRequestBody)
-            }
+            return of(null)
+          }
+          this.orgReadData = orgRes.result.response
+          this.orgHierarchyData = this.formatOrgHierarchy(hierarchyRes)
+          // a child org of a ministry / state: read its L0 org
+          const l0OrgId = this.isUnderMinistryOrState(this.orgReadData) ? this.orgReadData.ministryOrStateId || '' : ''
+          const l0Org$ = l0OrgId
+            ? this.orgHieService.getOrgReadData({ request: { organisationId: l0OrgId } }).pipe(map((res: any) => res?.result?.response || null))
+            : of(null)
+          return l0Org$.pipe(map((l0Org: any) => ({ l0OrgId, l0Org })))
+        }),
+        finalize(() => {
+          this.loaderService.changeLoaderState(false)
+          resolve()
+        })
+      ).subscribe({
+        next: (data: { l0OrgId: string, l0Org: any } | null) => {
+          if (!data) {
+            return
+          }
+          this.parentOrgReadData = data.l0Org
+          const selectedOrgId = data.l0OrgId ? data.l0Org?.ministryOrStateId : this.orgReadData.rootOrgId
+          if (selectedOrgId) {
+            this.organizationCtrl.setValue(selectedOrgId)
+          }
+        },
+        error: (err: any) => {
+          console.error('Error in API chain:', err)
+          if (err?.error?.params?.errMsg) {
+            this.snackbar.open(`${err.error.params.errMsg}`)
           }
         }
-        this.loaderService.changeLoaderState(false)
-        if (res?.error?.params?.errMsg) {
-          this.snackbar.open(`${res.error.params.errMsg}`)
-        }
-        return of(null)
-      }),
-      finalize(() => this.loaderService.changeLoaderState(false))
-    ).subscribe({
-      next: (detailsRes: any) => {
-        if (detailsRes && detailsRes.result && detailsRes.result.content) {
-          this.orgSearchData = detailsRes.result.content
-        }
-      },
-      error: (err: any) => {
-        console.error('Error in API chain:', err)
-        if (err?.error?.params?.errMsg) {
-          this.snackbar.open(`${err.error.params.errMsg}`)
-        }
-      }
+      })
     })
+  }
+
+  private isUnderMinistryOrState(org: any): boolean {
+    const type = (org?.ministryOrStateType || '').toLowerCase()
+    return type === 'ministry' || type === 'state'
+  }
+
+  /**
+   * Formats the /org/v2/hierarchy/read response into the first page lib-tree-view expects
+   * (the org, its levels and one page of its children). Returns null when the read failed.
+   * `offset` is the 0 based page index; there are more pages while childCount > (offset + 1) * limit,
+   * unless the API says otherwise through hasMore.
+   */
+  private formatOrgHierarchy(res: any): any {
+    const result = res && res.params && (res.params.status || '').toUpperCase() === 'SUCCESS' ? res.result : null
+    if (!result || result.id === undefined || result.id === null) {
+      return null
+    }
+    const offset = 0
+    const limit = Number(result.limit) > 0 ? Number(result.limit) : ORG_HIERARCHY_PAGE_LIMIT
+    const childCount = Number(result.childCount) || 0
+    return {
+      ...result,
+      id: String(result.id),
+      childCount,
+      associations: (result.associations || [])
+        .filter((org: any) => org && org.id !== undefined && org.id !== null)
+        .map((org: any) => ({ ...org, id: String(org.id), childCount: Number(org.childCount) || 0 })),
+      levels: _.sortBy((result.levels || []).filter((lvl: any) => lvl && typeof lvl.level === 'number'), 'level'),
+      offset,
+      limit,
+      hasMore: typeof result.hasMore === 'boolean' ? result.hasMore : childCount > (offset + 1) * limit,
+    }
   }
 
   openBulkUploadDialog() {
