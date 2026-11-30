@@ -32,19 +32,27 @@ export class BulkUploadOrgComponent implements OnInit {
     }
   }
 
+  /** rootOrgId (identifier) of the org whose hierarchy is uploaded */
+  get rootOrgId(): string {
+    return this.orgHieService.getRootOrgId(this.bulkUploadConfig && this.bulkUploadConfig.frameworkData)
+  }
+
+  /** Downloads the sample bulk link file (GET /org/v2/hierarchy/bulk/link/{rootOrgId}/sample) */
   async handleDownloadSampleFile() {
-    const frameworkData: any = this.bulkUploadConfig.frameworkData || {}
-    if (frameworkData && frameworkData.orgHierarchyFrameworkId) {
-      this.loaderService.setLoaderState(true)
-      const fileData: any = await this.orgHieService.downloadSampleTemplate(frameworkData.orgHierarchyFrameworkId).toPromise().catch(_err => {
-        this.loaderService.setLoaderState(false)
-        if (_err && _err.error && _err.error.params && _err.error.params.errMsg) {
-          this.snackbar.open(`${_err.error.params.errMsg}`)
-        }
-      })
-      if (fileData) {
+    const rootOrgId = this.rootOrgId
+    if (!rootOrgId) {
+      return
+    }
+    this.loaderService.setLoaderState(true)
+    try {
+      const res = await this.orgHieService.downloadSampleTemplate(rootOrgId).toPromise()
+      if (res && this.orgHieService.saveDownloadedFile(res, `org_hierarchy_sample_${rootOrgId}.xlsx`)) {
         this.snackbar.open(`Download successfully`)
       }
+    } catch (err) {
+      this.snackbar.open((await this.orgHieService.getErrorMessage(err)) || 'Unable to download the sample file')
+    } finally {
+      this.loaderService.setLoaderState(false)
     }
   }
 
@@ -70,21 +78,31 @@ export class BulkUploadOrgComponent implements OnInit {
     }
   }
 
+  /** Uploads a bulk link file (POST /org/v2/hierarchy/bulk/link/{rootOrgId}) */
   async uploadExcelFile(file: File) {
+    const rootOrgId = this.rootOrgId
+    if (!rootOrgId) {
+      return
+    }
     const formData = new FormData()
     formData.append('file', file)
     this.loaderService.setLoaderState(true)
-    const uploadFileRes = await this.orgHieService.uploadFreameworkTemplate(formData, this.bulkUploadConfig.frameworkData).toPromise().catch((_err: any) => {
-      this.loaderService.setLoaderState(false)
-      if (_err && _err.error && _err.error.params && _err.error.params.errMsg) {
-        this.snackbar.open(`${_err.error.params.errMsg}`)
+    let uploaded = false
+    try {
+      const uploadFileRes = await this.orgHieService.uploadFreameworkTemplate(formData, rootOrgId).toPromise()
+      uploaded = this.orgHieService.isBulkUploadSuccess(uploadFileRes)
+      if (uploaded) {
+        this.snackbar.open(`File uploaded successfully. Please check after 5 minutes for the results.`)
+      } else {
+        this.snackbar.open((uploadFileRes?.params?.errmsg || uploadFileRes?.params?.errMsg) || 'Unable to upload the file')
       }
-    })
-
-    if (uploadFileRes && uploadFileRes.result && uploadFileRes.result.fileName) {
+    } catch (err) {
+      this.snackbar.open((await this.orgHieService.getErrorMessage(err)) || 'Unable to upload the file')
+    } finally {
       this.loaderService.setLoaderState(false)
+    }
+    if (uploaded) {
       this.getBulkuploadPrgressData()
-      this.snackbar.open(`File uploaded successfully. Please check after 5 minutes for the results.`)
     }
   }
 
