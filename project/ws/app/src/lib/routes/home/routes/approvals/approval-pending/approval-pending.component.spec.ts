@@ -387,6 +387,22 @@ describe('ApprovalPendingComponent', () => {
 			expect(component.transfersData.length).toBe(1)
 			expect(component.transfersData[0].userWorkflow.userInfo.wid).toBe('user-1')
 		})
+		it('should set totalTransfersRecords to match filtered transfersData length when API count differs', () => {
+			component.departName = 'testDepartment'
+			const mockResponse = {
+				result: {
+					count: 1,
+					data: [{
+						userInfo: { first_name: 'Group Only User', wid: 'user-1', tag: '' },
+						wfInfo: [{ orgTansferRequest: false, createdOn: '2023-02-01T00:00:00.000Z' }],
+					}],
+				},
+			}
+			mockApprService.getApprovalsList.mockReturnValue(of(mockResponse))
+			component.fetchTransfers(20)
+			expect(component.transfersData.length).toBe(0)
+			expect(component.totalTransfersRecords).toBe(0)
+		})
 	})
 
 	describe('onSearch', () => {
