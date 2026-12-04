@@ -305,6 +305,7 @@ export class ApprovalPendingComponent implements OnInit, OnDestroy {
               this.transfersData.push(requestData)
             }
           })
+          this.totalTransfersRecords = this.transfersData.length
           this.transfersData.sort((a: any, b: any) => {
             const textA = a.fullname.toUpperCase()
             const textB = b.fullname.toUpperCase()
