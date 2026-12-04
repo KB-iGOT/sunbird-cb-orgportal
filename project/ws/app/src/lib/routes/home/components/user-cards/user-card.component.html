@@ -705,7 +705,7 @@
   <mat-accordion [multi]="true" *ngIf="approvalData">
     <mat-expansion-panel class="user-card" *ngFor="let appData of approvalData | orderBy: 'firstName':'asc'; let i = index" #panel
       (opened)="closeOtherPanels(panel)">
-      <mat-expansion-panel-header (click)="getApprovalUserData(appData.user, appData.userWorkflow, panel);">
+      <mat-expansion-panel-header (click)="getApprovalUserData(appData.user, appData.userWorkflow, panel, appData);">
         <div class="float-left width82 flex" (click)="$event.stopPropagation();">
           <div class="initialcircle display-inline-block margin-right-s" *ngIf="appData?.user">
             <ws-widget-avatar-photo [name]="getUseravatarName(appData?.user)" [photoUrl]="appData?.user?.photo"

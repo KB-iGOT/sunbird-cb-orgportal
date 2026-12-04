@@ -665,13 +665,16 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
     })
   }
 
-  getApprovalUserData(user: any, data: any, openPanel: MatExpansionPanel) {
+  getApprovalUserData(user: any, data: any, openPanel: MatExpansionPanel, appData?: any) {
     if (openPanel?.expanded && user) {
       user.enableEdit = false
       this.approveUserDataForm.reset()
       user.needApprovalList = []
       this.actionList = []
       this.comment = ''
+      if (appData && appData.needApprovalList) {
+        appData.needApprovalList.forEach((field: any) => { field.action = undefined })
+      }
       this.getApprovalList(data)
     }
   }
@@ -1112,7 +1115,6 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
   // for approval & rejection
   onClickHandleWorkflow(field: any, action: string) {
 
-    const previousAction = field.action
     field.action = action
     const req = {
       action,
@@ -1154,8 +1156,12 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
             this.actionList.push(req)
           }
         } else {
-          // Cancelled: clear the selection so 'Reject' can be picked again
-          field.action = previousAction
+          // Cancelled: reset to neutral — clear icon, actionList entry and radio button
+          field.action = undefined
+          const existingIndex = this.actionList.findIndex((x: any) => x.wfId === req.wfId)
+          if (existingIndex > -1) {
+            this.actionList.splice(existingIndex, 1)
+          }
           this.clearApprovalSelection(field)
         }
       })

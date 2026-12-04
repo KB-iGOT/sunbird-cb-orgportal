@@ -695,6 +695,40 @@ describe('UserCardComponent', () => {
 		})
 	})
 
+	describe('getApprovalUserData — panel reopen resets field actions', () => {
+		it('should reset field.action on all needApprovalList items when panel is reopened', () => {
+			const mockPanel = { expanded: true, close: jest.fn() }
+			const needApprovalList = [
+				{ label: 'Group', feildName: 'group', action: 'APPROVE' },
+				{ label: 'Designation', feildName: 'designation', action: 'APPROVE' },
+			]
+			const mockUser = { userId: 'user1', enableEdit: false, needApprovalList: [] }
+			const mockAppData = {
+				userWorkflow: { userInfo: { wid: 'user1' } },
+				needApprovalList,
+			}
+
+			component.getApprovalUserData(mockUser, mockAppData.userWorkflow, mockPanel as any, mockAppData)
+
+			expect(needApprovalList[0].action).toBeUndefined()
+			expect(needApprovalList[1].action).toBeUndefined()
+		})
+
+		it('should also reset actionList and form when panel is reopened', () => {
+			const mockPanel = { expanded: true, close: jest.fn() }
+			const mockUser = { userId: 'user1', enableEdit: false, needApprovalList: [] }
+			const mockAppData = {
+				userWorkflow: { userInfo: { wid: 'user1' } },
+				needApprovalList: [],
+			}
+			component.actionList = [{ wfId: 'wf1', action: 'APPROVE' }]
+
+			component.getApprovalUserData(mockUser, mockAppData.userWorkflow, mockPanel as any, mockAppData)
+
+			expect(component.actionList).toEqual([])
+		})
+	})
+
 	describe('approve button disabled condition — transfers', () => {
 		it('should be enabled when only org changed (empty needApprovalList)', () => {
 			component.actionList = []
@@ -810,6 +844,52 @@ describe('UserCardComponent', () => {
 			component.actionList = [{ wfId: 'wf-group', action: 'APPROVE' }]
 			component.onClickHandleWorkflow(field, 'APPROVE')
 			expect(component.actionList.length).toBe(1)
+		})
+
+		it('should clear icon, actionList entry and radio when reject dialog is cancelled after prior approve', () => {
+			const field = {
+				label: 'Group',
+				action: 'APPROVE' as any,
+				wf: {
+					wfId: 'wf-group',
+					userId: 'user1',
+					applicationId: 'app1',
+					deptName: 'Dept A',
+					updateFieldValues: JSON.stringify([{ toValue: { group: 'Group B' } }]),
+				},
+			}
+			// Pre-populate actionList as if approve was already selected
+			component.actionList = [{ wfId: 'wf-group', action: 'APPROVE' }]
+			mockDialog.open.mockReturnValueOnce({ afterClosed: () => of(false) })
+
+			component.onClickHandleWorkflow(field, 'REJECT')
+
+			// field.action should be cleared — no green tick
+			expect(field.action).toBeUndefined()
+			// actionList entry should be removed — approve button disabled
+			expect(component.actionList.find((x: any) => x.wfId === 'wf-group')).toBeUndefined()
+			// radio form control should be cleared — no radio selected
+			expect(component.approveUserDataForm.get('approveGroup')?.value).toBe('')
+		})
+
+		it('should clear icon and radio selection when reject dialog is cancelled with no prior action', () => {
+			const field = {
+				label: 'Designation',
+				action: undefined as any,
+				wf: {
+					wfId: 'wf-desig',
+					userId: 'user1',
+					applicationId: 'app1',
+					deptName: 'Dept A',
+					updateFieldValues: JSON.stringify([{ toValue: { designation: 'Manager' } }]),
+				},
+			}
+			mockDialog.open.mockReturnValueOnce({ afterClosed: () => of(false) })
+
+			component.onClickHandleWorkflow(field, 'REJECT')
+
+			expect(field.action).toBeUndefined()
+			expect(component.approveUserDataForm.get('approveDesignation')?.value).toBe('')
 		})
 
 		it('should enable approve button after both group and designation are actioned', () => {
