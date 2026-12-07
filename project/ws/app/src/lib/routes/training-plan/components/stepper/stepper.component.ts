@@ -1,5 +1,5 @@
 import {
-  AfterViewInit, Component, DestroyRef, EventEmitter, Input, OnChanges, OnInit, Output, ViewChild,
+  AfterViewInit, Component, DestroyRef, ElementRef, EventEmitter, Input, OnChanges, OnInit, Output, ViewChild,
 } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { TrainingPlanContent } from '../../models/training-plan.model'
@@ -40,6 +40,7 @@ export class StepperComponent implements OnInit, OnChanges, AfterViewInit {
     private route: ActivatedRoute,
     private tpdsSvc: TrainingPlanDataSharingService,
     private destroyRef: DestroyRef,
+    private elementRef: ElementRef<HTMLElement>,
   ) { }
 
   ngOnInit() {
@@ -69,6 +70,7 @@ export class StepperComponent implements OnInit, OnChanges, AfterViewInit {
   }
 
   ngAfterViewInit() {
+    this.guardTimelineTabNavigation()
     this.addCotnentDisable = true
     this.addAssigneeDisable = true
     this.addTimelineDisable = true
@@ -220,6 +222,39 @@ export class StepperComponent implements OnInit, OnChanges, AfterViewInit {
     this.checkForaddAccessSettings(false)
     this.addAccessSettingDisable = false
     this.tabChangeToTimeline(false)
+  }
+
+  private guardTimelineTabNavigation() {
+    const host = this.elementRef?.nativeElement
+    if (!host?.addEventListener) {
+      return
+    }
+    const intercept = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') {
+        return
+      }
+      if (!this.isTimelineTabOfThisStepper(event.target) || this.tabIndexValue !== 2 || !this.accessControlRef) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      this.saveAccessControlThenMoveOn()
+    }
+    host.addEventListener('click', intercept, true)
+    host.addEventListener('keydown', intercept, true)
+    this.destroyRef.onDestroy(() => {
+      host.removeEventListener('click', intercept, true)
+      host.removeEventListener('keydown', intercept, true)
+    })
+  }
+
+  private isTimelineTabOfThisStepper(target: EventTarget | null): boolean {
+    const tab = (target as HTMLElement)?.closest?.('[role="tab"]')
+    const ownHeader = this.elementRef.nativeElement.querySelector('.mat-mdc-tab-header')
+    if (!tab || !ownHeader || tab.closest('.mat-mdc-tab-header') !== ownHeader) {
+      return false
+    }
+    return Array.from(ownHeader.querySelectorAll('[role="tab"]')).indexOf(tab) === 3
   }
 
   private unsavedUserGroupNames(groups: any[]): string[] {
