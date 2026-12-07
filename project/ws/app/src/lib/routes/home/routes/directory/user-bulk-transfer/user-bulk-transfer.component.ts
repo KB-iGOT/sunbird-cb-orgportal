@@ -15,10 +15,10 @@ import { FileProgressComponent } from '../../users-view/file-progress/file-progr
 import { VerifyOtpComponent } from '../../users-view/verify-otp/verify-otp.component'
 import { OrgHierarchyService } from '../../../services/org-hierarchy.service'
 @Component({
-    selector: 'ws-app-user-bulk-transfer',
-    templateUrl: './user-bulk-transfer.component.html',
-    styleUrls: ['./user-bulk-transfer.component.scss'],
-    standalone: false
+  selector: 'ws-app-user-bulk-transfer',
+  templateUrl: './user-bulk-transfer.component.html',
+  styleUrls: ['./user-bulk-transfer.component.scss'],
+  standalone: false
 })
 export class UserBulkTransferComponent implements OnInit, AfterViewInit, OnDestroy {
 
@@ -103,7 +103,7 @@ export class UserBulkTransferComponent implements OnInit, AfterViewInit, OnDestr
 
   handleDownloadSampleFile(): void {
     if (this.parentOrgData?.orgHierarchyFrameworkStatus?.toLowerCase() === 'completed') {
-      this.fileService.downloadSampleBulkUserTransferFile('orgUserBulkTransferSample.xlsx', this.parentOrgData?.orgHierarchyFrameworkId)
+      this.fileService.downloadSampleBulkUserTransferFile('orgUserBulkTransferSample.xlsx', this.parentOrgData?.id)
     } else {
       this.matSnackBar.open('Please complete the framework setup of parent organisation to download the sample file')
     }
