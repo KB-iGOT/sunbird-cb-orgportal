@@ -270,7 +270,7 @@ export class ApprovalPendingComponent implements OnInit, OnDestroy {
       const req = {
         serviceName: 'profile',
         applicationStatus: 'SEND_FOR_APPROVAL',
-        requestType: ['ORG_TRANSFER'],
+        requestType: ['ORG_TRANSFER', 'GROUP_CHANGE', 'DESIGNATION_CHANGE'],
         deptName: this.departName,
         query: this.searchfilterValue,
         offset: this.pageIndex,
@@ -305,6 +305,7 @@ export class ApprovalPendingComponent implements OnInit, OnDestroy {
               this.transfersData.push(requestData)
             }
           })
+          this.totalTransfersRecords = this.transfersData.length
           this.transfersData.sort((a: any, b: any) => {
             const textA = a.fullname.toUpperCase()
             const textB = b.fullname.toUpperCase()

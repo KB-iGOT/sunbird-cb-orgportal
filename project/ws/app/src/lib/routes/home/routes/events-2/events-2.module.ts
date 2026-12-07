@@ -47,6 +47,7 @@ import { RejectionReasonComponent } from './dialogs/rejection-reason/rejection-r
 import { CarouselModule } from 'ngx-owl-carousel-o'
 import { DragDropModule } from '@angular/cdk/drag-drop'
 import { MatSortModule } from '@angular/material/sort'
+import { MatSlideToggleModule } from '@angular/material/slide-toggle'
 import { ComponentSharedModule } from '../../../workallocation-v2/components/component-shared.module'
 import { CourseListingComponent } from './components/course-listing/course-listing.component'
 import { EventDetailsComponent } from './components/event-details/event-details.component'
@@ -104,6 +105,7 @@ import { EventDetailsComponent } from './components/event-details/event-details.
     CarouselModule,
     DragDropModule,
     MatSortModule,
+    MatSlideToggleModule,
     ComponentSharedModule
   ],
   providers: [

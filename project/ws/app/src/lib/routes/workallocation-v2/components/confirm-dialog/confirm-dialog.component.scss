@@ -32,3 +32,91 @@ button {
   border-color: #1B4CA1;
   border: 1px solid;
 }
+
+.certificate-confirmation {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding: 40px 24px 32px;
+  overflow: hidden;
+  font-family: Lato, sans-serif;
+}
+
+.certificate-warning-icon-container {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.certificate-warning-icon {
+  width: 52px;
+  height: 52px;
+  color: #ef8b00 !important;
+  font-size: 52px;
+  line-height: 52px;
+}
+
+:host-context(.certificate-confirmation-dialog) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.certificate-message {
+  display: block;
+  color: #1b39b8;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: 0.12px;
+  text-align: center;
+}
+
+.certificate-message-secondary {
+  margin-top: 16px;
+}
+
+.certificate-option-name {
+  font-weight: 700;
+}
+
+.certificate-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+
+.certificate-cancel-button,
+.certificate-proceed-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 36px;
+  min-width: 120px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-family: Lato, sans-serif;
+  font-size: 14px;
+  line-height: 36px;
+  cursor: pointer;
+}
+
+.certificate-cancel-button {
+  margin-left: 0;
+  border: 1px solid #1b4ca1;
+  color: #1b4ca1;
+  background: #ffffff;
+  font-weight: 600;
+}
+
+.certificate-proceed-button {
+  margin-left: 16px;
+  border: 0;
+  color: #ffffff !important;
+  background-color: #1b4ca1 !important;
+  font-weight: 600 !important;
+  -webkit-text-fill-color: #ffffff !important;
+}

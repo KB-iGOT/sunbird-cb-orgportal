@@ -272,15 +272,22 @@ describe('UserCardComponent', () => {
 	})
 
 	it('should handle onEditUser', () => {
-		const mockUser = { userId: 'user123' }
-		const mockPanel = { open: jest.fn() }
+		jest.useFakeTimers()
+		try {
+			// Pre-populate designationsMeta so onEditUser takes the sync else-branch
+			// (avoiding the loadDesignations Promise that would defer the setTimeout).
+			component.designationsMeta = [{ name: 'Developer' }]
+			const mockUser = { userId: 'user123' }
+			const mockPanel = { open: jest.fn() }
 
-		component.onEditUser(mockUser, mockPanel)
+			component.onEditUser(mockUser, mockPanel)
 
-		expect(mockUsersService.getUserById).toHaveBeenCalledWith('user123')
-		setTimeout(() => {
+			expect(mockUsersService.getUserById).toHaveBeenCalledWith('user123')
+			jest.runAllTimers()
 			expect(mockPanel.open).toHaveBeenCalled()
-		}, 0)
+		} finally {
+			jest.useRealTimers()
+		}
 	})
 
 	it('should get user avatar name', () => {
@@ -317,6 +324,8 @@ describe('UserCardComponent', () => {
 		const mockPanel = { close: jest.fn() }
 		component.updateUserDataForm = {
 			valid: true,
+			value: { roles: [] },
+			reset: jest.fn(),
 			controls: {
 				dob: { value: new Date('1990-01-01') },
 				domicileMedium: { value: 'English' },
@@ -337,17 +346,15 @@ describe('UserCardComponent', () => {
 		// Execute
 		component.onSubmit(component.updateUserDataForm, mockUser, mockPanel)
 
-		// Verify
+		// Verify — all mocks return of(...) so subscriptions resolve synchronously
 		expect(mockUsersService.updateUserDetails).toHaveBeenCalled()
-		setTimeout(() => {
-			expect(mockPanel.close).toHaveBeenCalled()
-			expect(updateSpy).toHaveBeenCalled()
-			expect(mockSnackBar.open).toHaveBeenCalledWith(
-				'User updated Successfully, updated data will be reflecting in sometime.',
-				'X',
-				expect.any(Object)
-			)
-		}, 0)
+		expect(mockPanel.close).toHaveBeenCalled()
+		expect(updateSpy).toHaveBeenCalled()
+		expect(mockSnackBar.open).toHaveBeenCalledWith(
+			'User updated Successfully, updated data will be reflecting in sometime.',
+			'X',
+			expect.any(Object)
+		)
 	})
 
 	it('should handle approvals submission', () => {
@@ -409,10 +416,8 @@ describe('UserCardComponent', () => {
 				roles: ['CONTENT_CREATOR', 'MENTOR']
 			}
 		})
-
-		setTimeout(() => {
-			expect(mockSnackBar.open).toHaveBeenCalledWith('User Assigned as Mentor Successfully')
-		}, 0)
+		// addUserToRole returns of(...) so the subscribe callback resolves synchronously
+		expect(mockSnackBar.open).toHaveBeenCalledWith('User Assigned as Mentor Successfully')
 	})
 
 	it('should detect if user has mentor role', () => {
@@ -452,5 +457,476 @@ describe('UserCardComponent', () => {
 
 		// Test empty string
 		expect(component.getDateFromText('')).toBe('')
+	})
+
+	describe('parseFieldValues', () => {
+		let comp: any
+
+		beforeEach(() => {
+			comp = new UserCardComponent(
+				mockUsersService as any,
+				mockRolesService as any,
+				mockDialog as any,
+				mockApprovalSvc as any,
+				mockRoute as any,
+				mockSnackBar as any,
+				mockEvents as any,
+				datePipe,
+				mockChangeDetectorRef as any
+			)
+		})
+
+		it('should return the array as-is when updateFieldValues is already an array', () => {
+			const input = [{ toValue: { group: 'Group A' } }]
+			expect(comp.parseFieldValues(input)).toBe(input)
+		})
+
+		it('should parse and return array when updateFieldValues is a JSON string', () => {
+			const input = JSON.stringify([{ toValue: { designation: 'Manager' } }])
+			const result = comp.parseFieldValues(input)
+			expect(result).toEqual([{ toValue: { designation: 'Manager' } }])
+		})
+
+		it('should return empty array for invalid JSON string', () => {
+			expect(comp.parseFieldValues('not-json')).toEqual([])
+		})
+
+		it('should return empty array for null or undefined', () => {
+			expect(comp.parseFieldValues(null)).toEqual([])
+			expect(comp.parseFieldValues(undefined)).toEqual([])
+		})
+	})
+
+	describe('getFieldsMappedData', () => {
+		it('should populate needApprovalList for group and designation fields', async () => {
+			const wf = {
+				wfId: 'wf1',
+				updateFieldValues: JSON.stringify([
+					{ fieldKey: 'professionalDetails', toValue: { group: 'Group B' }, fromValue: {} },
+					{ fieldKey: 'professionalDetails', toValue: { designation: 'Manager' }, fromValue: {} },
+				]),
+			}
+			const approvalData: any[] = [{ userWorkflow: { wfInfo: [wf] } }]
+
+			await component.getFieldsMappedData(approvalData)
+
+			expect(approvalData[0].needApprovalList.length).toBe(2)
+			expect(approvalData[0].needApprovalList[0].feildName).toBe('group')
+			expect(approvalData[0].needApprovalList[0].value).toBe('Group B')
+			expect(approvalData[0].needApprovalList[1].feildName).toBe('designation')
+			expect(approvalData[0].needApprovalList[1].value).toBe('Manager')
+		})
+
+		it('should populate orgChangeList for name (org transfer) field', async () => {
+			const wf = {
+				wfId: 'wf2',
+				updateFieldValues: JSON.stringify([
+					{ fieldKey: 'professionalDetails', toValue: { name: 'New Org' }, fromValue: { name: 'Old Org' } },
+				]),
+			}
+			const approvalData: any[] = [{ userWorkflow: { wfInfo: [wf] } }]
+
+			await component.getFieldsMappedData(approvalData)
+
+			expect(approvalData[0].orgChangeList.length).toBe(1)
+			expect(approvalData[0].orgChangeList[0].toValue).toBe('New Org')
+			expect(approvalData[0].orgChangeList[0].fromValue).toBe('Old Org')
+			expect(approvalData[0].needApprovalList.length).toBe(0)
+		})
+
+		it('should skip fields with no toValue', async () => {
+			const wf = {
+				wfId: 'wf3',
+				updateFieldValues: JSON.stringify([
+					{ fieldKey: 'professionalDetails', toValue: null, fromValue: {} },
+				]),
+			}
+			const approvalData: any[] = [{ userWorkflow: { wfInfo: [wf] } }]
+
+			await component.getFieldsMappedData(approvalData)
+
+			expect(approvalData[0].needApprovalList.length).toBe(0)
+		})
+
+		it('should handle updateFieldValues already parsed as an array', async () => {
+			const wf = {
+				wfId: 'wf4',
+				updateFieldValues: [{ fieldKey: 'professionalDetails', toValue: { group: 'Group C' }, fromValue: {} }],
+			}
+			const approvalData: any[] = [{ userWorkflow: { wfInfo: [wf] } }]
+
+			await component.getFieldsMappedData(approvalData)
+
+			expect(approvalData[0].needApprovalList.length).toBe(1)
+			expect(approvalData[0].needApprovalList[0].value).toBe('Group C')
+		})
+	})
+
+	describe('getApprovalData', () => {
+		it('should always call getFieldsMappedData without depending on profileData', () => {
+			const spy = jest.spyOn(component, 'getFieldsMappedData')
+			component.isApprovals = true
+			component.usersData = [{
+				userWorkflow: {
+					userInfo: { wid: 'user123' },
+					wfInfo: [{ updateFieldValues: '[]' }],
+				},
+			}]
+			component.getApprovalData()
+			expect(spy).toHaveBeenCalled()
+		})
+	})
+
+	describe('getUserMappedData — transfers branch', () => {
+		it('should put current group and designation in noneedApprovalList when needApprovalList is empty (org-only transfer)', done => {
+			component.currentFilter = 'transfers'
+			const data: any = {
+				userWorkflow: { userInfo: { wid: 'user123' } },
+				needApprovalList: [],
+				noneedApprovalList: [],
+			}
+
+			component.getUserMappedData([data])
+
+			setTimeout(() => {
+				expect(data.noneedApprovalList.some((f: any) => f.feildName === 'group')).toBe(true)
+				expect(data.noneedApprovalList.some((f: any) => f.feildName === 'designation')).toBe(true)
+				done()
+			}, 0)
+		})
+
+		it('should not put group in noneedApprovalList when group is already in needApprovalList', done => {
+			component.currentFilter = 'transfers'
+			const data: any = {
+				userWorkflow: { userInfo: { wid: 'user123' } },
+				needApprovalList: [{ feildName: 'group', value: 'Group B' }],
+				noneedApprovalList: [],
+			}
+
+			component.getUserMappedData([data])
+
+			setTimeout(() => {
+				expect(data.noneedApprovalList.some((f: any) => f.feildName === 'group')).toBe(false)
+				expect(data.noneedApprovalList.some((f: any) => f.feildName === 'designation')).toBe(true)
+				done()
+			}, 0)
+		})
+	})
+
+	describe('onTransferSubmit', () => {
+		it('should auto-approve all wfInfo entries including GROUP_CHANGE and DESIGNATION_CHANGE', () => {
+			const mockPanel = { close: jest.fn() }
+			const mockAppData = {
+				userWorkflow: {
+					wfInfo: [
+						{
+							actorUUID: 'actor1',
+							applicationId: 'app1',
+							serviceName: 'profile',
+							userId: 'user1',
+							wfId: 'wf-org',
+							deptName: 'Dept A',
+							updateFieldValues: JSON.stringify([
+								{ toValue: { name: 'New Org' }, fromValue: { name: 'Old Org' }, fieldKey: 'professionalDetails' },
+							]),
+						},
+						{
+							actorUUID: 'actor1',
+							applicationId: 'app1',
+							serviceName: 'profile',
+							userId: 'user1',
+							wfId: 'wf-group',
+							deptName: 'Dept A',
+							updateFieldValues: JSON.stringify([
+								{ toValue: { group: 'Group B' }, fromValue: {}, fieldKey: 'professionalDetails' },
+							]),
+						},
+						{
+							actorUUID: 'actor1',
+							applicationId: 'app1',
+							serviceName: 'profile',
+							userId: 'user1',
+							wfId: 'wf-desig',
+							deptName: 'Dept A',
+							updateFieldValues: JSON.stringify([
+								{ toValue: { designation: 'Manager' }, fromValue: {}, fieldKey: 'professionalDetails' },
+							]),
+						},
+					],
+				},
+			}
+
+			component.currentFilter = 'transfers'
+			component.actionList = []
+			component.approvalData = []
+
+			component.onTransferSubmit(mockPanel, mockAppData)
+
+			// All 3 wfInfo entries should be approved
+			expect(mockApprovalSvc.handleWorkflowV2).toHaveBeenCalledTimes(3)
+			const calls = mockApprovalSvc.handleWorkflowV2.mock.calls.map((c: any) => c[0].request[0].wfId)
+			expect(calls).toContain('wf-org')
+			expect(calls).toContain('wf-group')
+			expect(calls).toContain('wf-desig')
+		})
+
+		it('should not duplicate wfId already in actionList', () => {
+			const mockPanel = { close: jest.fn() }
+			const wfEntry = {
+				actorUUID: 'actor1',
+				applicationId: 'app1',
+				serviceName: 'profile',
+				userId: 'user1',
+				wfId: 'wf-org',
+				deptName: 'Dept A',
+				updateFieldValues: JSON.stringify([
+					{ toValue: { name: 'New Org' }, fromValue: { name: 'Old Org' }, fieldKey: 'professionalDetails' },
+				]),
+			}
+			const mockAppData = { userWorkflow: { wfInfo: [wfEntry] } }
+
+			component.currentFilter = 'transfers'
+			component.actionList = [{ wfId: 'wf-org', action: 'APPROVE' }]
+			component.approvalData = []
+
+			component.onTransferSubmit(mockPanel, mockAppData)
+
+			expect(mockApprovalSvc.handleWorkflowV2).toHaveBeenCalledTimes(1)
+		})
+	})
+
+	describe('getApprovalUserData — panel reopen resets field actions', () => {
+		it('should reset field.action on all needApprovalList items when panel is reopened', () => {
+			const mockPanel = { expanded: true, close: jest.fn() }
+			const needApprovalList = [
+				{ label: 'Group', feildName: 'group', action: 'APPROVE' },
+				{ label: 'Designation', feildName: 'designation', action: 'APPROVE' },
+			]
+			const mockUser = { userId: 'user1', enableEdit: false, needApprovalList: [] }
+			const mockAppData = {
+				userWorkflow: { userInfo: { wid: 'user1' } },
+				needApprovalList,
+			}
+
+			component.getApprovalUserData(mockUser, mockAppData.userWorkflow, mockPanel as any, mockAppData)
+
+			expect(needApprovalList[0].action).toBeUndefined()
+			expect(needApprovalList[1].action).toBeUndefined()
+		})
+
+		it('should also reset actionList and form when panel is reopened', () => {
+			const mockPanel = { expanded: true, close: jest.fn() }
+			const mockUser = { userId: 'user1', enableEdit: false, needApprovalList: [] }
+			const mockAppData = {
+				userWorkflow: { userInfo: { wid: 'user1' } },
+				needApprovalList: [],
+			}
+			component.actionList = [{ wfId: 'wf1', action: 'APPROVE' }]
+
+			component.getApprovalUserData(mockUser, mockAppData.userWorkflow, mockPanel as any, mockAppData)
+
+			expect(component.actionList).toEqual([])
+		})
+	})
+
+	describe('approve button disabled condition — transfers', () => {
+		it('should be enabled when only org changed (empty needApprovalList)', () => {
+			component.actionList = []
+			const appData = { needApprovalList: [] as any[] }
+			expect(appData.needApprovalList.length !== component.actionList.length).toBe(false)
+		})
+
+		it('should be disabled when group is in needApprovalList but not yet actioned', () => {
+			component.actionList = []
+			const appData = { needApprovalList: [{ label: 'Group', feildName: 'group', value: 'IT' }] }
+			expect(appData.needApprovalList.length !== component.actionList.length).toBe(true)
+		})
+
+		it('should be enabled when group is in needApprovalList and actioned', () => {
+			component.actionList = [{ wfId: 'wf-group', action: 'APPROVE' }]
+			const appData = { needApprovalList: [{ label: 'Group', feildName: 'group', value: 'IT' }] }
+			expect(appData.needApprovalList.length !== component.actionList.length).toBe(false)
+		})
+
+		it('should be disabled when designation is in needApprovalList but not yet actioned', () => {
+			component.actionList = []
+			const appData = { needApprovalList: [{ label: 'Designation', feildName: 'designation', value: 'Manager' }] }
+			expect(appData.needApprovalList.length !== component.actionList.length).toBe(true)
+		})
+
+		it('should be enabled when designation is in needApprovalList and actioned', () => {
+			component.actionList = [{ wfId: 'wf-desig', action: 'APPROVE' }]
+			const appData = { needApprovalList: [{ label: 'Designation', feildName: 'designation', value: 'Manager' }] }
+			expect(appData.needApprovalList.length !== component.actionList.length).toBe(false)
+		})
+
+		it('should be disabled when both group and designation changed but only one is actioned', () => {
+			component.actionList = [{ wfId: 'wf-group', action: 'APPROVE' }]
+			const appData = {
+				needApprovalList: [
+					{ label: 'Group', feildName: 'group', value: 'IT' },
+					{ label: 'Designation', feildName: 'designation', value: 'Manager' },
+				],
+			}
+			expect(appData.needApprovalList.length !== component.actionList.length).toBe(true)
+		})
+
+		it('should be enabled when both group and designation are actioned', () => {
+			component.actionList = [
+				{ wfId: 'wf-group', action: 'APPROVE' },
+				{ wfId: 'wf-desig', action: 'REJECT' },
+			]
+			const appData = {
+				needApprovalList: [
+					{ label: 'Group', feildName: 'group', value: 'IT' },
+					{ label: 'Designation', feildName: 'designation', value: 'Manager' },
+				],
+			}
+			expect(appData.needApprovalList.length !== component.actionList.length).toBe(false)
+		})
+	})
+
+	describe('onClickHandleWorkflow — transfers', () => {
+		beforeEach(() => {
+			component.currentFilter = 'transfers'
+			component.actionList = []
+			component.userwfData = { userInfo: { wid: 'actor1' } }
+		})
+
+		it('should add to actionList when APPROVE is selected for group field', () => {
+			const field = {
+				label: 'Group',
+				action: undefined as any,
+				wf: {
+					wfId: 'wf-group',
+					userId: 'user1',
+					applicationId: 'app1',
+					deptName: 'Dept A',
+					updateFieldValues: JSON.stringify([{ toValue: { group: 'Group B' } }]),
+				},
+			}
+			component.onClickHandleWorkflow(field, 'APPROVE')
+			expect(component.actionList.length).toBe(1)
+			expect(component.actionList[0].wfId).toBe('wf-group')
+			expect(component.actionList[0].action).toBe('APPROVE')
+		})
+
+		it('should add to actionList when APPROVE is selected for designation field', () => {
+			const field = {
+				label: 'Designation',
+				action: undefined as any,
+				wf: {
+					wfId: 'wf-desig',
+					userId: 'user1',
+					applicationId: 'app1',
+					deptName: 'Dept A',
+					updateFieldValues: JSON.stringify([{ toValue: { designation: 'Manager' } }]),
+				},
+			}
+			component.onClickHandleWorkflow(field, 'APPROVE')
+			expect(component.actionList.length).toBe(1)
+			expect(component.actionList[0].wfId).toBe('wf-desig')
+			expect(component.actionList[0].action).toBe('APPROVE')
+		})
+
+		it('should update existing actionList entry when same wfId is actioned again', () => {
+			const field = {
+				label: 'Group',
+				action: 'APPROVE' as any,
+				wf: {
+					wfId: 'wf-group',
+					userId: 'user1',
+					applicationId: 'app1',
+					deptName: 'Dept A',
+					updateFieldValues: JSON.stringify([{ toValue: { group: 'Group B' } }]),
+				},
+			}
+			component.actionList = [{ wfId: 'wf-group', action: 'APPROVE' }]
+			component.onClickHandleWorkflow(field, 'APPROVE')
+			expect(component.actionList.length).toBe(1)
+		})
+
+		it('should clear icon, actionList entry and radio when reject dialog is cancelled after prior approve', () => {
+			const field = {
+				label: 'Group',
+				action: 'APPROVE' as any,
+				wf: {
+					wfId: 'wf-group',
+					userId: 'user1',
+					applicationId: 'app1',
+					deptName: 'Dept A',
+					updateFieldValues: JSON.stringify([{ toValue: { group: 'Group B' } }]),
+				},
+			}
+			// Pre-populate actionList as if approve was already selected
+			component.actionList = [{ wfId: 'wf-group', action: 'APPROVE' }]
+			mockDialog.open.mockReturnValueOnce({ afterClosed: () => of(false) })
+
+			component.onClickHandleWorkflow(field, 'REJECT')
+
+			// field.action should be cleared — no green tick
+			expect(field.action).toBeUndefined()
+			// actionList entry should be removed — approve button disabled
+			expect(component.actionList.find((x: any) => x.wfId === 'wf-group')).toBeUndefined()
+			// radio form control should be cleared — no radio selected
+			expect(component.approveUserDataForm.get('approveGroup')?.value).toBe('')
+		})
+
+		it('should clear icon and radio selection when reject dialog is cancelled with no prior action', () => {
+			const field = {
+				label: 'Designation',
+				action: undefined as any,
+				wf: {
+					wfId: 'wf-desig',
+					userId: 'user1',
+					applicationId: 'app1',
+					deptName: 'Dept A',
+					updateFieldValues: JSON.stringify([{ toValue: { designation: 'Manager' } }]),
+				},
+			}
+			mockDialog.open.mockReturnValueOnce({ afterClosed: () => of(false) })
+
+			component.onClickHandleWorkflow(field, 'REJECT')
+
+			expect(field.action).toBeUndefined()
+			expect(component.approveUserDataForm.get('approveDesignation')?.value).toBe('')
+		})
+
+		it('should enable approve button after both group and designation are actioned', () => {
+			const groupField = {
+				label: 'Group',
+				action: undefined as any,
+				wf: {
+					wfId: 'wf-group',
+					userId: 'user1',
+					applicationId: 'app1',
+					deptName: 'Dept A',
+					updateFieldValues: JSON.stringify([{ toValue: { group: 'Group B' } }]),
+				},
+			}
+			const designationField = {
+				label: 'Designation',
+				action: undefined as any,
+				wf: {
+					wfId: 'wf-desig',
+					userId: 'user1',
+					applicationId: 'app1',
+					deptName: 'Dept A',
+					updateFieldValues: JSON.stringify([{ toValue: { designation: 'Manager' } }]),
+				},
+			}
+			const appData = {
+				needApprovalList: [
+					{ label: 'Group', feildName: 'group' },
+					{ label: 'Designation', feildName: 'designation' },
+				],
+			}
+
+			component.onClickHandleWorkflow(groupField, 'APPROVE')
+			expect(appData.needApprovalList.length !== component.actionList.length).toBe(true)
+
+			component.onClickHandleWorkflow(designationField, 'APPROVE')
+			expect(appData.needApprovalList.length !== component.actionList.length).toBe(false)
+		})
 	})
 })
