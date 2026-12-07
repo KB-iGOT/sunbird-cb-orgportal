@@ -4,10 +4,11 @@ import { Router } from '@angular/router'
 import { FormBuilder } from '@angular/forms'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { DatePipe, Location } from '@angular/common'
-import { TestBed } from '@angular/core/testing'
 import { LoaderService } from '../../../../../../../../../../../src/app/services/loader.service'
 import { MatDialog } from '@angular/material/dialog'
+import { ConfirmDialogComponent } from '../../../../../workallocation-v2/components/confirm-dialog/confirm-dialog.component'
 import { ChangeDetectorRef } from '@angular/core'
+import { TestBed } from '@angular/core/testing'
 import { StepperSelectionEvent } from '@angular/cdk/stepper'
 import { of, throwError } from 'rxjs'
 import * as _ from 'lodash'
@@ -42,35 +43,36 @@ describe('CreateEventComponent', () => {
       publishEvent: jest.fn(),
       isBharatKalpCategory: jest.fn().mockReturnValue(false),
       setCourseDetails: jest.fn(),
-      getContentRead: jest.fn().mockReturnValue(of({}))
+      getContentRead: jest.fn().mockReturnValue(of({})),
+      getLatestCompetencies: jest.fn(),
     } as unknown as jest.Mocked<EventsService>
 
     mockRouter = {
-      navigate: jest.fn()
+      navigate: jest.fn(),
     } as unknown as jest.Mocked<Router>
 
     mockSnackBar = {
-      open: jest.fn()
+      open: jest.fn(),
     } as unknown as jest.Mocked<MatSnackBar>
 
     mockDatePipe = {
       transform: jest.fn().mockImplementation((date, format) => {
-        if (format === 'yyyy-MM-dd') return '2025-02-27'
-        if (format === 'dd MMM, yyyy') return '27 Feb, 2025'
+        if (format === 'yyyy-MM-dd') { return '2025-02-27' }
+        if (format === 'dd MMM, yyyy') { return '27 Feb, 2025' }
         return date
-      })
+      }),
     } as unknown as jest.Mocked<DatePipe>
 
     mockLoaderService = {
-      changeLoaderState: jest.fn()
+      changeLoaderState: jest.fn(),
     } as unknown as jest.Mocked<LoaderService>
 
     mockCdr = {
-      detectChanges: jest.fn()
+      detectChanges: jest.fn(),
     } as unknown as jest.Mocked<ChangeDetectorRef>
 
     mockDialog = {
-      open: jest.fn()
+      open: jest.fn(),
     } as unknown as jest.Mocked<MatDialog>
 
     mockFormBuilder = new FormBuilder()
@@ -79,7 +81,7 @@ describe('CreateEventComponent', () => {
       snapshot: {
         data: {
           configService: {
-            userProfile: { name: 'Test User' }
+            userProfile: { name: 'Test User' },
           },
           eventDetails: {
             data: {
@@ -96,16 +98,16 @@ describe('CreateEventComponent', () => {
               status: 'Draft',
               speakers: [{ name: 'Speaker 1', designation: 'Test Designation' }],
               eventHandouts: [{ title: 'Handout 1', content: 'Test content' }],
-              competencies_v6: [{ id: 'comp1', name: 'Competency 1' }]
-            }
-          }
-        }
+              competencies_v6: [{ id: 'comp1', name: 'Competency 1' }],
+            },
+          },
+        },
       },
-      queryParams: of({ mode: 'edit', pathUrl: 'test-path' })
+      queryParams: of({ mode: 'edit', pathUrl: 'test-path' }),
     }
 
     mockLocation = {
-      back: jest.fn()
+      back: jest.fn(),
     } as unknown as jest.Mocked<Location>
 
     // CreateEventComponent resolves Location through a field initializer
@@ -113,7 +115,7 @@ describe('CreateEventComponent', () => {
     // `new CreateEventComponent(...)` therefore fails with NG0203, so the instance is
     // built inside the TestBed's context with Location supplied.
     TestBed.configureTestingModule({
-      providers: [{ provide: Location, useValue: mockLocation }]
+      providers: [{ provide: Location, useValue: mockLocation }],
     })
 
     // Create component
@@ -174,6 +176,7 @@ describe('CreateEventComponent', () => {
       expect(component.eventDetailsForm.get('recoredEventUrl')).toBeDefined()
       expect(component.eventDetailsForm.get('appIcon')).toBeDefined()
       expect(component.eventDetailsForm.get('typeofEvent')).toBeDefined()
+      expect(component.eventDetailsForm.get('certificateRequired')?.value).toBe('yes')
     })
   })
 
@@ -272,8 +275,8 @@ describe('CreateEventComponent', () => {
       // Mock stepper
       component.stepper = {
         steps: {
-          toArray: () => [{ label: 'Basic Details' }, { label: 'Preview' }]
-        }
+          toArray: () => [{ label: 'Basic Details' }, { label: 'Preview' }],
+        },
       } as any
 
       // Mock event
@@ -292,8 +295,8 @@ describe('CreateEventComponent', () => {
       // Mock stepper
       component.stepper = {
         steps: {
-          toArray: () => [{ label: 'Basic Details' }, { label: 'Preview' }]
-        }
+          toArray: () => [{ label: 'Basic Details' }, { label: 'Preview' }],
+        },
       } as any
 
       // Mock event
@@ -333,7 +336,7 @@ describe('CreateEventComponent', () => {
 
       // Mock dialog open
       mockDialog.open.mockReturnValue({
-        afterClosed: () => of(true)
+        afterClosed: () => of(true),
       } as any)
 
       // Spy on navigateBack
@@ -353,7 +356,7 @@ describe('CreateEventComponent', () => {
 
       // Mock dialog open
       mockDialog.open.mockReturnValue({
-        afterClosed: () => of(false)
+        afterClosed: () => of(false),
       } as any)
 
       // Spy on navigateBack
@@ -397,14 +400,14 @@ describe('CreateEventComponent', () => {
             { label: 'Basic Details' },
             { label: 'Add Speaker' },
             { label: 'Add Material' },
-            { label: 'Preview' }
-          ]
-        }
+            { label: 'Preview' },
+          ],
+        },
       } as any
 
       // Mock canMoveToNext getter
       Object.defineProperty(component, 'canMoveToNext', {
-        get: jest.fn(() => true)
+        get: jest.fn(() => true),
       })
 
       // Call method
@@ -418,6 +421,9 @@ describe('CreateEventComponent', () => {
       // Set current index and mode
       component.currentStepperIndex = 0
       component.openMode = 'view'
+      Object.defineProperty(component, 'canMoveToNext', {
+        get: jest.fn(() => true),
+      })
 
       // moveToNextForm only advances while currentStepperIndex < steps.length - 1,
       // so it needs a stepper to read.
@@ -428,9 +434,9 @@ describe('CreateEventComponent', () => {
             { label: 'Basic Details' },
             { label: 'Add Speaker' },
             { label: 'Add Material' },
-            { label: 'Preview' }
-          ]
-        }
+            { label: 'Preview' },
+          ],
+        },
       } as any
 
       // Call method
@@ -446,6 +452,7 @@ describe('CreateEventComponent', () => {
 
   describe('preview', () => {
     it('should show preview and update event details', () => {
+      jest.useFakeTimers({ legacyFakeTimers: true })
       // Set event details
       component.eventDetails = { status: 'Draft' }
 
@@ -454,9 +461,9 @@ describe('CreateEventComponent', () => {
         steps: {
           toArray: () => [
             { label: 'Basic Details' },
-            { label: 'Preview' }
-          ]
-        }
+            { label: 'Preview' },
+          ],
+        },
       } as any
 
       // Spy on getFormBodyOfEvent
@@ -479,26 +486,25 @@ describe('CreateEventComponent', () => {
   })
 
   describe('publish', () => {
-    it('should call saveAndExit with SentToPublish status when canPublish is true', () => {
+    it('should use the submission confirmation wrapper when canPublish is true', () => {
       // Mock canPublish getter
       Object.defineProperty(component, 'canPublish', {
-        get: jest.fn(() => true)
+        get: jest.fn(() => true),
       })
 
-      // Spy on saveAndExit
-      jest.spyOn(component, 'saveAndExit')
+      jest.spyOn(component, 'onSubmitClick').mockImplementation()
 
       // Call method
       component.publish()
 
       // Check if saveAndExit is called with correct status
-      expect(component.saveAndExit).toHaveBeenCalledWith('SentToPublish')
+      expect(component.onSubmitClick).toHaveBeenCalledTimes(1)
     })
 
     it('should not call saveAndExit when canPublish is false', () => {
       // Mock canPublish getter
       Object.defineProperty(component, 'canPublish', {
-        get: jest.fn(() => false)
+        get: jest.fn(() => false),
       })
 
       // Spy on saveAndExit
@@ -509,6 +515,344 @@ describe('CreateEventComponent', () => {
 
       // Check if saveAndExit is not called
       expect(component.saveAndExit).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('certificate requirement', () => {
+    beforeEach(() => {
+      component.initializeFormAndParams()
+      component.openMode = 'edit'
+      component.pathUrl = 'draft'
+      component.eventStatus = 'draft'
+      component.eventDetails = {}
+    })
+
+    it.each([
+      [undefined, 'yes'],
+      [null, 'yes'],
+      ['', 'yes'],
+      ['Yes', 'yes'],
+      ['yes', 'yes'],
+      ['No', 'no'],
+      ['no', 'no'],
+    ])('normalizes API value %p to %s', (apiValue, expected) => {
+      expect(component.normalizeCertificateRequired(apiValue)).toBe(expected)
+    })
+
+    it.each([
+      ['Yes', true],
+      ['yes', true],
+      ['No', true],
+      ['no', true],
+      [undefined, false],
+      [null, false],
+      ['', false],
+      ['   ', false],
+    ])('detects whether API value %p is explicitly available', (apiValue, expected) => {
+      expect(component.hasValidCertificateValue(apiValue)).toBe(expected)
+    })
+
+    it.each([
+      ['past', 'Live'],
+      ['cancelled', 'Cancelled'],
+      ['pending-approval', 'SentToPublish'],
+    ])('does not default a missing certificate value for %s', async (pathUrl, status) => {
+      component.pathUrl = pathUrl
+      component.eventDetails = { status, typeofEvent: 'record', registrationLink: '' }
+
+      await component.patchEventDetails()
+
+      expect(component.hasCertificateValueFromApi).toBe(false)
+      expect(component.eventDetailsForm.controls.certificateRequired.value).toBe('')
+    })
+
+    it.each([
+      ['upcoming', 'Live'],
+      ['draft', 'Draft'],
+    ])('does not default a missing certificate value in %s View mode', async (pathUrl, status) => {
+      component.openMode = 'view'
+      component.pathUrl = pathUrl
+      component.eventDetails = { status, typeofEvent: 'record', registrationLink: '' }
+
+      await component.patchEventDetails()
+
+      expect(component.hasCertificateValueFromApi).toBe(false)
+      expect(component.eventDetailsForm.controls.certificateRequired.value).toBe('')
+    })
+
+    it.each([
+      ['upcoming', 'Live', 'Yes', 'yes'],
+      ['upcoming', 'Live', 'yes', 'yes'],
+      ['upcoming', 'Live', 'No', 'no'],
+      ['upcoming', 'Live', 'no', 'no'],
+      ['draft', 'Draft', 'Yes', 'yes'],
+      ['draft', 'Draft', 'yes', 'yes'],
+      ['draft', 'Draft', 'No', 'no'],
+      ['draft', 'Draft', 'no', 'no'],
+    ])('restores %s (%s) View API value %s as %s', async (pathUrl, status, apiValue, expected) => {
+      component.openMode = 'view'
+      component.pathUrl = pathUrl
+      component.eventDetailsForm.disable()
+      component.eventDetails = {
+        status,
+        typeofEvent: 'record',
+        registrationLink: '',
+        certificateRequired: apiValue,
+      }
+
+      await component.patchEventDetails()
+
+      expect(component.hasCertificateValueFromApi).toBe(true)
+      expect(component.eventDetailsForm.controls.certificateRequired.value).toBe(expected)
+      expect(component.eventDetailsForm.controls.certificateRequired.disabled).toBe(true)
+    })
+
+    it.each([
+      ['upcoming', 'Live'],
+      ['draft', 'Draft'],
+    ])('retains the default ON value in %s Edit mode', async (pathUrl, status) => {
+      component.openMode = 'edit'
+      component.pathUrl = pathUrl
+      component.eventDetails = { status, typeofEvent: 'record', registrationLink: '' }
+
+      await component.patchEventDetails()
+
+      expect(component.hasCertificateValueFromApi).toBe(false)
+      expect(component.eventDetailsForm.controls.certificateRequired.value).toBe('yes')
+    })
+
+    it.each([
+      ['past', 'Live', 'Yes', 'yes'],
+      ['past', 'Live', 'No', 'no'],
+      ['cancelled', 'Cancelled', 'Yes', 'yes'],
+      ['cancelled', 'Cancelled', 'No', 'no'],
+      ['pending-approval', 'SentToPublish', 'Yes', 'yes'],
+      ['pending-approval', 'SentToPublish', 'No', 'no'],
+    ])('preserves %s (%s) API value %s as %s', async (pathUrl, status, apiValue, expected) => {
+      component.pathUrl = pathUrl
+      component.eventDetails = {
+        status,
+        typeofEvent: 'record',
+        registrationLink: '',
+        certificateRequired: apiValue,
+      }
+
+      await component.patchEventDetails()
+
+      expect(component.hasCertificateValueFromApi).toBe(true)
+      expect(component.eventDetailsForm.controls.certificateRequired.value).toBe(expected)
+    })
+
+    it.each([undefined, null, ''])('defaults missing Rejected value %p to yes', async apiValue => {
+      component.pathUrl = 'rejected'
+      component.eventDetails = {
+        status: 'Rejected',
+        typeofEvent: 'record',
+        registrationLink: '',
+        certificateRequired: apiValue,
+      }
+
+      await component.patchEventDetails()
+
+      expect(component.hasCertificateValueFromApi).toBe(false)
+      expect(component.eventDetailsForm.controls.certificateRequired.value).toBe('yes')
+    })
+
+    it('preserves an explicitly saved Rejected No value', async () => {
+      component.pathUrl = 'rejected'
+      component.eventDetails = {
+        status: 'Rejected',
+        typeofEvent: 'record',
+        registrationLink: '',
+        certificateRequired: 'No',
+      }
+
+      await component.patchEventDetails()
+
+      expect(component.hasCertificateValueFromApi).toBe(true)
+      expect(component.eventDetailsForm.controls.certificateRequired.value).toBe('no')
+    })
+
+    it('does not retain certificate availability or value between events', async () => {
+      component.pathUrl = 'past'
+      component.eventDetails = {
+        status: 'Live', typeofEvent: 'record', registrationLink: '', certificateRequired: 'No',
+      }
+      await component.patchEventDetails()
+      expect(component.hasCertificateValueFromApi).toBe(true)
+      expect(component.eventDetailsForm.controls.certificateRequired.value).toBe('no')
+
+      component.eventDetails = { status: 'Live', typeofEvent: 'record', registrationLink: '' }
+      await component.patchEventDetails()
+      expect(component.hasCertificateValueFromApi).toBe(false)
+      expect(component.eventDetailsForm.controls.certificateRequired.value).toBe('')
+    })
+
+    describe('Rejected submission confirmation', () => {
+      beforeEach(() => {
+        component.openMode = 'edit'
+        component.pathUrl = 'rejected'
+        component.eventStatus = 'rejected'
+        component.eventDetailsForm.controls.certificateRequired.enable()
+        component.eventDetailsForm.controls.certificateRequired.setValue('yes')
+      })
+
+      it('opens the existing certificate confirmation with Rejected payload applicability', () => {
+        mockDialog.open.mockReturnValue({ afterClosed: () => of(false) } as any)
+        jest.spyOn(component, 'saveAndExit').mockImplementation()
+
+        component.onSubmitClick()
+
+        expect(component.isCertificateApplicable).toBe(true)
+        expect(component.isCertificateConfirmationApplicable).toBe(true)
+        expect(mockDialog.open).toHaveBeenCalledWith(ConfirmDialogComponent, expect.objectContaining({
+          panelClass: 'certificate-confirmation-dialog',
+        }))
+        expect(component.saveAndExit).not.toHaveBeenCalled()
+      })
+
+      it('submits exactly once after Proceed', () => {
+        mockDialog.open.mockReturnValue({ afterClosed: () => of('confirmed') } as any)
+        const submitSpy = jest.spyOn(component, 'saveAndExit').mockImplementation()
+
+        component.onSubmitClick()
+
+        expect(submitSpy).toHaveBeenCalledTimes(1)
+        expect(submitSpy).toHaveBeenCalledWith('SentToPublish')
+      })
+
+      it.each([false, undefined])('does not submit after cancellation or dismissal (%p)',result => {
+        mockDialog.open.mockReturnValue({ afterClosed: () => of(result) } as any)
+        const submitSpy = jest.spyOn(component, 'saveAndExit').mockImplementation()
+
+        component.onSubmitClick()
+
+        expect(submitSpy).not.toHaveBeenCalled()
+      })
+
+      it('submits directly when the toggle is off', () => {
+        component.eventDetailsForm.controls.certificateRequired.setValue('no')
+        const submitSpy = jest.spyOn(component, 'saveAndExit').mockImplementation()
+
+        component.onSubmitClick()
+
+        expect(mockDialog.open).not.toHaveBeenCalled()
+        expect(submitSpy).toHaveBeenCalledTimes(1)
+      })
+    })
+
+    it('opens confirmation when the enabled certificate control is on', () => {
+      mockDialog.open.mockReturnValue({ afterClosed: () => of(false) } as any)
+      const submitSpy = jest.spyOn(component, 'saveAndExit')
+
+      component.onSubmitClick()
+
+      expect(mockDialog.open).toHaveBeenCalledWith(ConfirmDialogComponent, expect.objectContaining({
+        panelClass: 'certificate-confirmation-dialog',
+        data: expect.objectContaining({ isCertificateConfirmation: true }),
+      }))
+      expect(submitSpy).not.toHaveBeenCalled()
+    })
+
+    it('submits exactly once after Proceed', () => {
+      mockDialog.open.mockReturnValue({ afterClosed: () => of('confirmed') } as any)
+      const submitSpy = jest.spyOn(component, 'saveAndExit').mockImplementation()
+
+      component.onSubmitClick()
+
+      expect(submitSpy).toHaveBeenCalledTimes(1)
+      expect(submitSpy).toHaveBeenCalledWith('SentToPublish')
+    })
+
+    it('submits directly without a dialog when the toggle is off', () => {
+      component.eventDetailsForm.controls.certificateRequired.setValue('no')
+      const submitSpy = jest.spyOn(component, 'saveAndExit').mockImplementation()
+
+      component.onSubmitClick()
+
+      expect(mockDialog.open).not.toHaveBeenCalled()
+      expect(submitSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('submits directly without a dialog when the control is disabled', () => {
+      component.eventDetailsForm.controls.certificateRequired.disable()
+      const submitSpy = jest.spyOn(component, 'saveAndExit').mockImplementation()
+
+      component.onSubmitClick()
+
+      expect(mockDialog.open).not.toHaveBeenCalled()
+      expect(submitSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('falls back safely when the certificate form is not initialized', () => {
+      component.eventDetailsForm = undefined as any
+      const submitSpy = jest.spyOn(component, 'saveAndExit').mockImplementation()
+
+      expect(() => component.onSubmitClick()).not.toThrow()
+      expect(mockDialog.open).not.toHaveBeenCalled()
+      expect(submitSpy).toHaveBeenCalledWith('SentToPublish')
+    })
+
+    it('releases the confirmation guard when a dialog close stream is unavailable', () => {
+      mockDialog.open.mockReturnValue({} as any)
+      const submitSpy = jest.spyOn(component, 'saveAndExit').mockImplementation()
+
+      expect(() => component.onSubmitClick()).not.toThrow()
+      expect(component.certificateConfirmationOpen).toBe(false)
+      expect(submitSpy).not.toHaveBeenCalled()
+    })
+
+    it('blocks repeated clicks while certificate confirmation is already open', () => {
+      component.certificateConfirmationOpen = true
+      const submitSpy = jest.spyOn(component, 'saveAndExit').mockImplementation()
+
+      component.onSubmitClick()
+
+      expect(mockDialog.open).not.toHaveBeenCalled()
+      expect(submitSpy).not.toHaveBeenCalled()
+    })
+
+    it('serializes the certificate value in title case for supported workflows', () => {
+      component.eventDetailsForm.patchValue({
+        certificateRequired: 'no',
+        typeofEvent: 'record',
+      })
+
+      expect(component.getFormBodyOfEvent('Draft').certificateRequired).toBe('No')
+      component.eventDetailsForm.controls.certificateRequired.setValue('yes')
+      expect(component.getFormBodyOfEvent('Draft').certificateRequired).toBe('Yes')
+    })
+
+    it.each(['pending-approval', 'past', 'cancelled'])('does not inject certificate data for %s',pathUrl => {
+      component.pathUrl = pathUrl
+      component.eventStatus = 'live'
+      component.eventDetailsForm.patchValue({ certificateRequired: 'yes', typeofEvent: 'record' })
+
+      expect(component.getFormBodyOfEvent('Live').certificateRequired).toBeUndefined()
+    })
+
+    it.each([
+      ['yes', 'Yes'],
+      ['no', 'No'],
+    ])('serializes Rejected toggle value %s as %s', (formValue, payloadValue) => {
+      component.pathUrl = 'rejected'
+      component.eventStatus = 'rejected'
+      component.openMode = 'edit'
+      component.eventDetailsForm.patchValue({
+        certificateRequired: formValue,
+        typeofEvent: 'record',
+      })
+
+      expect(component.getFormBodyOfEvent('SentToPublish').certificateRequired).toBe(payloadValue)
+
+      component.eventId = 'rejected-event'
+      mockEventsService.updateEvent.mockReturnValue(of(null))
+      component.saveAndExit('SentToPublish')
+
+      expect(mockEventsService.updateEvent).toHaveBeenCalledWith(
+        { request: { event: expect.objectContaining({ certificateRequired: payloadValue }) } },
+        'rejected-event'
+      )
     })
   })
 
@@ -571,7 +915,7 @@ describe('CreateEventComponent', () => {
       // Set materials list
       component.materialsList = [
         { title: 'Material 1', content: 'Content 1' },
-        { title: 'Material 2', content: 'Content 2' }
+        { title: 'Material 2', content: 'Content 2' },
       ]
 
       // Check result
@@ -582,7 +926,7 @@ describe('CreateEventComponent', () => {
       // Set materials list with invalid item
       component.materialsList = [
         { title: 'Material 1', content: 'Content 1' },
-        { title: '', content: 'Content 2' }
+        { title: '', content: 'Content 2' },
       ]
 
       // Check result
@@ -593,7 +937,7 @@ describe('CreateEventComponent', () => {
       // Set materials list with invalid item
       component.materialsList = [
         { title: 'Material 1', content: 'Content 1' },
-        { title: 'Material 2', content: '' }
+        { title: 'Material 2', content: '' },
       ]
 
       // Check result
@@ -614,6 +958,7 @@ describe('CreateEventComponent', () => {
       // leaving it unstubbed makes this assertion depend on the date the suite runs.
       jest.spyOn(component, 'isValidTimeToStart', 'get').mockReturnValue(true)
       component.competencies = [{ id: 'comp1', name: 'Competency 1' }]
+      jest.spyOn(component, 'isValidTimeToStart', 'get').mockReturnValue(true)
 
       // Check result
       expect(component.canPublish).toBe(true)
@@ -649,11 +994,9 @@ describe('CreateEventComponent', () => {
     it('should call updateEvent service and show success message for Draft status', () => {
       // Setup
       component.eventId = 'event123'
+      component.pathUrl = 'draft'
       jest.spyOn(component, 'getFormBodyOfEvent').mockReturnValue({ name: 'Updated Event' })
       mockEventsService.updateEvent.mockReturnValue(of({ success: true }))
-
-      // Mock setTimeout
-      jest.useFakeTimers()
 
       // Call method
       component.saveAndExit()
@@ -666,8 +1009,9 @@ describe('CreateEventComponent', () => {
       )
       expect(mockSnackBar.open).toHaveBeenCalledWith('Event details saved successfully')
 
-      // Run timer
-      jest.runAllTimers()
+      // The whole file runs under jest fake timers (see beforeEach), so advance those
+      // rather than mixing in Angular's fakeAsync zone.
+      jest.advanceTimersByTime(1000)
 
       // Check navigation and loader state
       expect(mockRouter.navigate).toHaveBeenCalled()
@@ -692,7 +1036,7 @@ describe('CreateEventComponent', () => {
       component.eventId = 'event123'
       jest.spyOn(component, 'getFormBodyOfEvent').mockReturnValue({ name: 'Updated Event' })
       mockEventsService.updateEvent.mockReturnValue(throwError(() => ({
-        error: { message: 'Something went wrong while updating event, please try again' }
+        error: { message: 'Something went wrong while updating event, please try again' },
       })))
 
       // Call method

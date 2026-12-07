@@ -15,7 +15,7 @@ describe('BasicInfoComponent', () => {
   beforeEach(() => {
     // Create mock objects
     mockDialogRef = {
-      close: jest.fn()
+      close: jest.fn(),
     }
 
     mockFormBuilder = {
@@ -23,23 +23,23 @@ describe('BasicInfoComponent', () => {
         valid: true,
         controls: {
           eventName: { value: 'Test Event Name' },
-          eventType: { value: 'record' }
-        }
-      })
+          eventType: { value: 'record' },
+        },
+      }),
     }
 
     mockMatSnackBar = {
-      open: jest.fn()
+      open: jest.fn(),
     }
 
     mockEventSvc = {
       createContent: jest.fn(),
       uploadContent: jest.fn(),
-      createEvent: jest.fn()
+      createEvent: jest.fn(),
     }
 
     mockLoaderService = {
-      changeLoaderState: jest.fn()
+      changeLoaderState: jest.fn(),
     }
 
     mockData = {
@@ -50,9 +50,9 @@ describe('BasicInfoComponent', () => {
         firstName: 'John',
         departmentName: 'Test Department',
         userName: 'johnDoe',
-        email: 'john@example.com'
+        email: 'john@example.com',
       },
-      userEmail: 'john@example.com'
+      userEmail: 'john@example.com',
     }
 
     // Initialize component
@@ -64,7 +64,7 @@ describe('BasicInfoComponent', () => {
       mockEventSvc,
       mockLoaderService,
       // ConfigurationsService, added since this spec was written.
-      { unMappedUser: { roles: [] } } as any
+      { unMappedUser: { roles: [] }, orgReadData: {} } as any
     )
   })
 
@@ -115,7 +115,7 @@ describe('BasicInfoComponent', () => {
       const mockFileReader: any = {
         readAsDataURL: jest.fn(),
         onload: null,
-        result: 'data:image/jpeg;base64,abcdef'
+        result: 'data:image/jpeg;base64,abcdef',
       }
 
       global.FileReader = jest.fn().mockImplementation(() => mockFileReader) as unknown as typeof FileReader
@@ -210,8 +210,8 @@ describe('BasicInfoComponent', () => {
         valid: true,
         controls: {
           eventName: { value: 'Test Event' },
-          eventType: { value: 'record' }
-        }
+          eventType: { value: 'record' },
+        },
       } as any
       component.imgURL = 'data:image/jpeg;base64,abcdef'
       component.userProfile = mockData.userProfile
@@ -228,6 +228,11 @@ describe('BasicInfoComponent', () => {
       // Verify
       expect(mockLoaderService.changeLoaderState).toHaveBeenCalledWith(true)
       expect(mockEventSvc.createEvent).toHaveBeenCalled()
+      expect(mockEventSvc.createEvent).toHaveBeenCalledWith(expect.objectContaining({
+        request: expect.objectContaining({
+          event: expect.objectContaining({ certificateRequired: 'Yes' }),
+        }),
+      }))
       expect(openSnackBarSpy).toHaveBeenCalledWith('Event created successfully')
       expect(mockDialogRef.close).toHaveBeenCalledWith('event-id')
       expect(mockLoaderService.changeLoaderState).toHaveBeenCalledWith(false)
@@ -239,8 +244,8 @@ describe('BasicInfoComponent', () => {
         valid: true,
         controls: {
           eventName: { value: 'Test Event' },
-          eventType: { value: 'record' }
-        }
+          eventType: { value: 'record' },
+        },
       } as any
       component.imgURL = 'data:image/jpeg;base64,abcdef'
       component.userProfile = mockData.userProfile

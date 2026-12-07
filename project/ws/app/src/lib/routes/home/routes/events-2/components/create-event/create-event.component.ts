@@ -48,6 +48,8 @@ export class CreateEventComponent implements OnInit, AfterViewInit {
   eventCategoriesList: string[] = DEFAULT_EVENT_CATEGORIES
   mdoEventCategories: any = {}
   enableCourseLinking = false // course selection is disabled for live events for now
+  certificateConfirmationOpen = false
+  hasCertificateValueFromApi = false
   //#endregion
 
   constructor(
@@ -83,6 +85,7 @@ export class CreateEventComponent implements OnInit, AfterViewInit {
       appIcon: new FormControl('', [Validators.required]),
       typeofEvent: new FormControl('', [Validators.required]),
       maxEnrolments: new FormControl('', [Validators.min(10), Validators.max(10000)]),
+      certificateRequired: new FormControl('yes'),
     })
 
     this.courseSelectionForm = this.formBuilder.group({
@@ -153,6 +156,8 @@ export class CreateEventComponent implements OnInit, AfterViewInit {
     let registrationLink: any
     let isYoutubeVideo: any
     const resourceType = _.get(this.eventDetails, 'resourceType', '')
+    const certificateRequired = _.get(this.eventDetails, 'certificateRequired')
+    this.hasCertificateValueFromApi = this.hasValidCertificateValue(certificateRequired)
     if (resourceType === 'Webinar' && this.pathUrl === 'past' && _.get(this.eventDetails, 'recordedLinks', '')[0]) {
       registrationLink = _.get(this.eventDetails, 'recordedLinks', '')[0]
       isYoutubeVideo = _.get(this.eventDetails, 'registrationLink', '').toLowerCase().includes('youtube')
@@ -181,6 +186,9 @@ export class CreateEventComponent implements OnInit, AfterViewInit {
       appIcon: _.get(this.eventDetails, 'appIcon', ''),
       typeofEvent: _.get(this.eventDetails, 'typeofEvent', ''),
       maxEnrolments: _.get(this.eventDetails, 'maxEnrolments', ''),
+      certificateRequired: this.hasCertificateValueFromApi ?
+        this.normalizeCertificateRequired(certificateRequired) :
+        (this.shouldDefaultMissingCertificateToYes ? 'yes' : ''),
     }
 
     if (registrationLink) {
@@ -466,8 +474,85 @@ export class CreateEventComponent implements OnInit, AfterViewInit {
       }
     }
     if (this.canPublish) {
-      this.saveAndExit('SentToPublish')
+      this.onSubmitClick()
     }
+  }
+
+  get isCertificateApplicable(): boolean {
+    const pathUrl = (this.pathUrl || '').toLowerCase()
+    const status = (this.eventStatus || '').toLowerCase()
+    return this.openMode === 'edit' &&
+      (pathUrl === 'upcoming' || pathUrl === 'draft' || pathUrl === 'rejected' ||
+        status === 'draft' || status === 'rejected')
+  }
+
+  get isCertificateConfirmationApplicable(): boolean {
+    const pathUrl = (this.pathUrl || '').toLowerCase()
+    const status = (this.eventStatus || '').toLowerCase()
+    return this.isCertificateApplicable || (this.openMode === 'edit' &&
+      (pathUrl === 'rejected' || status === 'rejected'))
+  }
+
+  onSubmitClick() {
+    if (this.certificateConfirmationOpen) {
+      return
+    }
+    const certificateRequiredControl = this.eventDetailsForm?.get('certificateRequired')
+    if (!this.isCertificateConfirmationApplicable || !certificateRequiredControl ||
+      certificateRequiredControl?.disabled || certificateRequiredControl?.value !== 'yes') {
+      this.saveAndExit('SentToPublish')
+      return
+    }
+
+    this.certificateConfirmationOpen = true
+    const dialogRef = this.dialog.open(ConfirmDialogComponent, {
+      width: '550px',
+      height: 'auto',
+      panelClass: 'certificate-confirmation-dialog',
+      autoFocus: false,
+      disableClose: true,
+      data: {
+        isCertificateConfirmation: true,
+        message: 'Are you sure you want to award certificates to attendees of this event? If not, please cancel and disable the "Event with Certificate" option.',
+        message2: 'Please confirm to proceed.',
+        secondaryAction: 'Cancel',
+        primaryAction: 'Proceed'
+      }
+    })
+
+    const afterClosed$ = dialogRef?.afterClosed?.()
+    if (!afterClosed$) {
+      this.certificateConfirmationOpen = false
+      return
+    }
+    afterClosed$.subscribe((action: any) => {
+      this.certificateConfirmationOpen = false
+      if (action === 'confirmed') {
+        this.saveAndExit('SentToPublish')
+      }
+    })
+  }
+
+  normalizeCertificateRequired(value: unknown): 'yes' | 'no' {
+    return typeof value === 'string' && value.trim().toLowerCase() === 'no' ? 'no' : 'yes'
+  }
+
+  hasValidCertificateValue(value: unknown): boolean {
+    if (typeof value !== 'string') {
+      return false
+    }
+    const normalizedValue = value.trim().toLowerCase()
+    return normalizedValue === 'yes' || normalizedValue === 'no'
+  }
+
+  get shouldDefaultMissingCertificateToYes(): boolean {
+    const pathUrl = (this.pathUrl || '').toLowerCase()
+    const status = (this.eventStatus || '').toLowerCase()
+    if (pathUrl === 'rejected' || status === 'rejected') {
+      return true
+    }
+    return this.openMode === 'edit' &&
+      (pathUrl === 'upcoming' || pathUrl === 'draft' || status === 'draft')
   }
 
   get canMoveToNext() {
@@ -787,6 +872,9 @@ export class CreateEventComponent implements OnInit, AfterViewInit {
     }
     eventDetails['appIcon'] = eventBaseDetails.appIcon
     eventDetails['typeofEvent'] = eventBaseDetails.typeofEvent
+    if (this.isCertificateApplicable) {
+      eventDetails['certificateRequired'] = eventBaseDetails?.certificateRequired === 'no' ? 'No' : 'Yes'
+    }
 
     if (status === 'SentToPublish') {
       const currentDate = new Date()

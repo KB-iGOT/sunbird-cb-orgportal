@@ -244,6 +244,13 @@
     </mat-radio-group>
   </div>
 
+  <div class="certificate-toggle-container" *ngIf="isCertificateVisible">
+    <mat-slide-toggle class="certificate-toggle" [checked]="edf?.certificateRequired?.value === 'yes'"
+      [disabled]="!isCertificateEditable" (change)="onCertificateToggle($event.checked)">
+      Event with Certificate
+    </mat-slide-toggle>
+  </div>
+
   <div class="flex flex-row gap-2">
     <div class="text-sm">Note: This event will be visible to the learners 5 minutes after the SPV Publisher has
       published

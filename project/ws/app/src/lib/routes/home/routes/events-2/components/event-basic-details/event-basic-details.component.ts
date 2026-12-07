@@ -24,6 +24,7 @@ export class EventBasicDetailsComponent implements OnInit, OnChanges {
   @Input() eventStatus = 'draft'
   @Input() userProfile: any
   @Input() openTab = 'draft'
+  @Input() hasCertificateValue = false
   @Input() eventCategoriesList: string[] = DEFAULT_EVENT_CATEGORIES
 
   minDate = new Date()
@@ -164,6 +165,33 @@ export class EventBasicDetailsComponent implements OnInit, OnChanges {
 
   get edf() {
     return this.eventDetails?.controls
+  }
+
+  get isCertificateVisible(): boolean {
+    const openTab = (this.openTab || '').toLowerCase()
+    const status = (this.eventStatus || '').toLowerCase()
+    if (openTab === 'rejected' || status === 'rejected') {
+      return true
+    }
+    if (openTab === 'past' || openTab === 'cancelled' || openTab === 'pending-approval') {
+      return this.hasCertificateValue
+    }
+    if (openTab === 'upcoming' || openTab === 'draft' || status === 'draft') {
+      return this.openMode === 'edit' || (this.openMode === 'view' && this.hasCertificateValue)
+    }
+    return false
+  }
+
+  get isCertificateEditable(): boolean {
+    const certificateRequiredControl = this.eventDetails?.get('certificateRequired')
+    return this.openMode === 'edit' && !!certificateRequiredControl && !certificateRequiredControl.disabled
+  }
+
+  onCertificateToggle(checked: boolean) {
+    const certificateRequiredControl = this.eventDetails?.get('certificateRequired')
+    if (certificateRequiredControl && this.isCertificateEditable) {
+      certificateRequiredControl.setValue(checked ? 'yes' : 'no')
+    }
   }
 
   checkMinTimeToStart(selectedDate: any) {

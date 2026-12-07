@@ -132,6 +132,18 @@
   font-size: 20px;
 }
 
+.certificate-toggle-container {
+  display: flex;
+  align-items: center;
+}
+
+:host ::ng-deep .certificate-toggle .mdc-label {
+  color: #000000de;
+  font-family: Lato, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+}
+
 .start-time-field {
   .mat-mdc-text-field-wrapper {
     min-height: 48px !important;

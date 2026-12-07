@@ -111,7 +111,7 @@
     <div class="form-lable required flex flex-middle gap-1">
       Instructions
       <mat-icon class="cursor-pointer info-icon"
-        matTooltip="What the learner is expected to be able to do after taking this assessment.">info_outline</mat-icon>
+        matTooltip="Please add the instruction to be displayed on the Comprehensive Assessment page.">info_outline</mat-icon>
     </div>
     <ckeditor [editor]="ckEditor" formControlName="learningOutcome" [config]="getConfig()"
       (ready)="onEditorReady($event)" (focus)="onEditorFocus()"></ckeditor>

@@ -4,6 +4,7 @@ import { MatSnackBar } from '@angular/material/snack-bar'
 import { EventsService } from '../../services/events.service'
 import { LoaderService } from '../../../../../../../../../../../src/app/services/loader.service'
 import { DatePipe } from '@angular/common'
+import { NgZone } from '@angular/core'
 import * as _ from 'lodash'
 
 jest.mock('@angular/material/snack-bar')
@@ -21,15 +22,16 @@ describe('EventBasicDetailsComponent', () => {
   let eventSvc: EventsService
   let loaderService: LoaderService
   let datePipe: DatePipe
+  let ngZone: NgZone
 
   beforeEach(() => {
     matSnackBar = new MatSnackBar(null as any, null as any, null as any, null as any, null as any, null as any)
     eventSvc = new EventsService(null as any, null as any)
     loaderService = new LoaderService()
     datePipe = new DatePipe('en-US')
-
     // NgZone was added since this spec was written; run callbacks straight through.
-    const ngZone = { run: (fn: any) => fn(), runOutsideAngular: (fn: any) => fn() } as any
+    ngZone = { run: (fn: any) => fn(), runOutsideAngular: (fn: any) => fn() } as unknown as NgZone
+
     component = new EventBasicDetailsComponent(matSnackBar, eventSvc, loaderService, datePipe, ngZone)
     component.eventDetails = new FormGroup({
       startTime: new FormControl('12:00 am'),
@@ -38,13 +40,85 @@ describe('EventBasicDetailsComponent', () => {
       registrationLink: new FormControl(''),
       recoredEventUrl: new FormControl(''),
       appIcon: new FormControl(''),
+      certificateRequired: new FormControl('yes'),
+    })
+  })
+
+  describe('certificate toggle', () => {
+    it('stores no and yes when toggled', () => {
+      component.onCertificateToggle(false)
+      expect(component.eventDetails.controls.certificateRequired.value).toBe('no')
+
+      component.onCertificateToggle(true)
+      expect(component.eventDetails.controls.certificateRequired.value).toBe('yes')
+    })
+
+    it('keeps the existing Upcoming and Draft edit visibility', () => {
+      component.openMode = 'edit'
+      component.openTab = 'upcoming'
+      component.eventStatus = 'live'
+      expect(component.isCertificateVisible).toBe(true)
+
+      component.openTab = 'draft'
+      component.eventStatus = 'draft'
+      expect(component.isCertificateVisible).toBe(true)
+    })
+
+    it.each(['upcoming', 'draft'])(
+      'shows %s in View mode only when the API supplied a value',openTab => {
+        component.openMode = 'view'
+        component.openTab = openTab
+        component.eventStatus = openTab === 'draft' ? 'draft' : 'live'
+        component.hasCertificateValue = true
+
+        expect(component.isCertificateVisible).toBe(true)
+        expect(component.isCertificateEditable).toBe(false)
+
+        component.hasCertificateValue = false
+        expect(component.isCertificateVisible).toBe(false)
+      })
+
+    it.each(['past', 'cancelled', 'pending-approval'])(
+      'shows %s only when the API supplied a valid certificate value',openTab => {
+        component.openMode = 'view'
+        component.openTab = openTab
+        component.eventStatus = 'live'
+        component.hasCertificateValue = true
+        expect(component.isCertificateVisible).toBe(true)
+
+        component.hasCertificateValue = false
+        expect(component.isCertificateVisible).toBe(false)
+      })
+
+    it('always shows Rejected while preserving view-mode restrictions', () => {
+      component.openTab = 'rejected'
+      component.eventStatus = 'rejected'
+      component.openMode = 'view'
+      component.hasCertificateValue = false
+
+      expect(component.isCertificateVisible).toBe(true)
+      expect(component.isCertificateEditable).toBe(false)
+    })
+
+    it('does not show an unavailable certificate value in Pending Approval', () => {
+      component.openMode = 'view'
+      component.openTab = 'pending-approval'
+      component.eventStatus = 'senttopublish'
+      component.hasCertificateValue = false
+      expect(component.isCertificateVisible).toBe(false)
+    })
+
+    it('does not alter a disabled certificate control', () => {
+      component.eventDetails.controls.certificateRequired.disable()
+      component.onCertificateToggle(false)
+      expect(component.eventDetails.controls.certificateRequired.value).toBe('yes')
     })
   })
 
   describe('ngOnChanges', () => {
     it('should correctly convert start time to 12-hour format and update controls', () => {
       const eventDetailsMock = {
-        value: { startTime: '14:30+00:00', endTime: '16:00+00:00' }
+        value: { startTime: '14:30+00:00', endTime: '16:00+00:00' },
       }
       // patchValue, not setValue: the form has six controls and this only names two.
       // The date has to be in the future: for an event starting today, ngOnChanges also
@@ -107,7 +181,7 @@ describe('EventBasicDetailsComponent', () => {
 
       component.onFileSelected([mockFile])
 
-      //expect(openSnackBarSpy).toHaveBeenCalledWith('Only images are supported')
+      // expect(openSnackBarSpy).toHaveBeenCalledWith('Only images are supported')
     })
 
     it('should open snackbar when image size exceeds limit', () => {
@@ -115,11 +189,11 @@ describe('EventBasicDetailsComponent', () => {
         type: 'image/png',
         size: 500 * 1024 * 1024, // Exceed 500MB limit
       }
-      //const openSnackBarSpy = jest.spyOn(component, 'openSnackBar')
+      // const openSnackBarSpy = jest.spyOn(component, 'openSnackBar')
 
       component.onFileSelected([mockFile])
 
-      //expect(openSnackBarSpy).toHaveBeenCalledWith('Selected image size is more')
+      // expect(openSnackBarSpy).toHaveBeenCalledWith('Selected image size is more')
     })
   })
 

@@ -57,7 +57,7 @@
     <mat-step label="Basic Details" [stepControl]="eventDetailsForm">
       <ng-template matStepLabel>Basic Details</ng-template>
       <ws-app-event-basic-details [eventStatus]="eventStatus" [eventDetails]="eventDetailsForm" [openMode]="openMode"
-        [userProfile]="userProfile" [openTab]="pathUrl"
+        [userProfile]="userProfile" [openTab]="pathUrl" [hasCertificateValue]="hasCertificateValueFromApi"
         [eventCategoriesList]="eventCategoriesList"></ws-app-event-basic-details>
     </mat-step>
 

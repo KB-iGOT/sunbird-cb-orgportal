@@ -292,6 +292,31 @@ describe('ApprovalPendingComponent', () => {
 	})
 
 	describe('fetchTransfers', () => {
+		it('should include GROUP_CHANGE and DESIGNATION_CHANGE in requestType payload', () => {
+			component.departName = 'testDepartment'
+			const mockResponse = {
+				result: {
+					count: 1,
+					data: [
+						{
+							userInfo: { first_name: 'Transfer User', wid: 'user-456', tag: '' },
+							wfInfo: [{ createdOn: '2023-02-01T00:00:00.000Z', orgTansferRequest: true }],
+						},
+					],
+				},
+			}
+
+			mockApprService.getApprovalsList.mockReturnValue(of(mockResponse))
+			component.currentFilter = 'transfers'
+			component.tabChange = 1
+
+			component.fetchTransfers(20)
+
+			expect(mockApprService.getApprovalsList).toHaveBeenCalledWith(expect.objectContaining({
+				requestType: ['ORG_TRANSFER', 'GROUP_CHANGE', 'DESIGNATION_CHANGE'],
+			}))
+		})
+
 		it('should fetch transfer data and update state when department name exists', () => {
 			// Setup
 			component.departName = 'testDepartment'
@@ -327,13 +352,56 @@ describe('ApprovalPendingComponent', () => {
 			expect(mockApprService.getApprovalsList).toHaveBeenCalledWith(expect.objectContaining({
 				serviceName: 'profile',
 				applicationStatus: 'SEND_FOR_APPROVAL',
-				requestType: ['ORG_TRANSFER'],
 				deptName: 'testDepartment'
 			}))
 
 			// Verify data processing
 			expect(localStorage.setItem).toHaveBeenCalledWith('transfersDataCache', expect.any(String))
 			expect(localStorage.setItem).toHaveBeenCalledWith('transfersCacheTimestamp', expect.any(String))
+		})
+
+		it('should only include users where at least one wfInfo has orgTansferRequest true', () => {
+			component.departName = 'testDepartment'
+			const mockResponse = {
+				result: {
+					count: 2,
+					data: [
+						{
+							userInfo: { first_name: 'Transfer User', wid: 'user-1', tag: '' },
+							wfInfo: [{ orgTansferRequest: true, createdOn: '2023-02-01T00:00:00.000Z' }],
+						},
+						{
+							userInfo: { first_name: 'Group Only User', wid: 'user-2', tag: '' },
+							wfInfo: [{ orgTansferRequest: false, createdOn: '2023-02-01T00:00:00.000Z' }],
+						},
+					],
+				},
+			}
+
+			mockApprService.getApprovalsList.mockReturnValue(of(mockResponse))
+			component.currentFilter = 'transfers'
+			component.tabChange = 1
+
+			component.fetchTransfers(20)
+
+			expect(component.transfersData.length).toBe(1)
+			expect(component.transfersData[0].userWorkflow.userInfo.wid).toBe('user-1')
+		})
+		it('should set totalTransfersRecords to match filtered transfersData length when API count differs', () => {
+			component.departName = 'testDepartment'
+			const mockResponse = {
+				result: {
+					count: 1,
+					data: [{
+						userInfo: { first_name: 'Group Only User', wid: 'user-1', tag: '' },
+						wfInfo: [{ orgTansferRequest: false, createdOn: '2023-02-01T00:00:00.000Z' }],
+					}],
+				},
+			}
+			mockApprService.getApprovalsList.mockReturnValue(of(mockResponse))
+			component.fetchTransfers(20)
+			expect(component.transfersData.length).toBe(0)
+			expect(component.totalTransfersRecords).toBe(0)
 		})
 	})
 

@@ -176,6 +176,7 @@ export class BasicInfoComponent implements OnInit {
             typeofEvent: _.get(this.eventForm, 'controls.eventType.value', ''),
             registrationEndDate: '',
             owner: _.get(this.userProfile, 'departmentName', ''),
+            certificateRequired: 'Yes',
           }
         }
       }
