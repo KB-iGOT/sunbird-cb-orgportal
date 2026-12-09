@@ -331,9 +331,14 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
               const professionalDetails = (professionalDetailsList && professionalDetailsList[0]) || {}
               const currentGroup = professionalDetails.group || ''
               const currentDesignation = professionalDetails.designation || ''
-              const needApprovalFields = (data.needApprovalList || []).map((f: any) => f.feildName)
 
               if (this.currentFilter === 'transfers') {
+                // Group/Designation sent unchanged with a transfer: show read-only, not Approve/Reject
+                const currentValues: any = { group: currentGroup, designation: currentDesignation }
+                const isUnchanged = (f: any) => !!f.value &&
+                  String(f.value).trim().toLowerCase() === String(currentValues[f.feildName] || '').trim().toLowerCase()
+                data.needApprovalList = (data.needApprovalList || []).filter((f: any) => !isUnchanged(f))
+                const needApprovalFields = data.needApprovalList.map((f: any) => f.feildName)
                 data.noneedApprovalList = []
                 if (!needApprovalFields.includes('group') && currentGroup) {
                   data.noneedApprovalList.push({ label: 'Group', feildName: 'group', value: currentGroup })
@@ -1225,9 +1230,10 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
 
   /** Builds a transfer workflow request in the same shape as the profile flow's actionList entries. */
   private buildTransferRequest(wf: any, fields: any[], action: 'APPROVE' | 'REJECT'): any {
+    const picked = this.actionList.find((x: any) => x.wfId === wf.wfId)
     return {
       action,
-      comment: '',
+      comment: (picked && picked.comment) || wf.comment || '',
       state: 'SEND_FOR_APPROVAL',
       userId: wf.userId,
       applicationId: wf.applicationId,
