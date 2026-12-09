@@ -751,6 +751,208 @@ describe('UserCardComponent', () => {
 		})
 	})
 
+	describe('onTransferSubmit — batched V2 call handling', () => {
+		const orgWf = (overrides: any = {}) => ({
+			actorUUID: 'a1', applicationId: 'app1', serviceName: 'profile', userId: 'u1', wfId: 'wf-org', deptName: 'Dept A',
+			updateFieldValues: JSON.stringify([{ toValue: { name: 'New Org' }, fromValue: { name: 'Old Org' } }]),
+			...overrides,
+		})
+
+		beforeEach(() => {
+			component.currentFilter = 'transfers'
+			component.actionList = []
+			component.approvalData = []
+		})
+
+		it('should close panel, show snackbar, refresh list and clear actionList on success', () => {
+			const mockPanel = { close: jest.fn() }
+			const updateSpy = jest.spyOn(component.updateList, 'emit')
+
+			component.onTransferSubmit(mockPanel, { userWorkflow: { wfInfo: [orgWf()] } })
+
+			expect(mockPanel.close).toHaveBeenCalled()
+			expect(mockSnackBar.open).toHaveBeenCalledWith('Request has been updated', 'X', { duration: 5000 })
+			expect(updateSpy).toHaveBeenCalled()
+			expect(component.actionList).toEqual([])
+		})
+
+		it('should not close panel or show success when the API returns no data', () => {
+			mockApprovalSvc.handleWorkflowV2.mockReturnValue(of({ result: { data: null } }))
+			const mockPanel = { close: jest.fn() }
+			const updateSpy = jest.spyOn(component.updateList, 'emit')
+
+			component.onTransferSubmit(mockPanel, { userWorkflow: { wfInfo: [orgWf()] } })
+
+			expect(mockApprovalSvc.handleWorkflowV2).toHaveBeenCalledTimes(1)
+			expect(mockPanel.close).not.toHaveBeenCalled()
+			expect(mockSnackBar.open).not.toHaveBeenCalled()
+			expect(updateSpy).not.toHaveBeenCalled()
+			expect(component.actionList).toHaveLength(1)
+		})
+
+		it('should emit disableButton when there are no approvals left', () => {
+			const disableSpy = jest.spyOn(component.disableButton, 'emit')
+
+			component.onTransferSubmit({ close: jest.fn() }, { userWorkflow: { wfInfo: [orgWf()] } })
+
+			expect(disableSpy).toHaveBeenCalled()
+		})
+
+		it('should not emit disableButton when approvals remain', () => {
+			component.approvalData = [{ id: 'other' }]
+			const disableSpy = jest.spyOn(component.disableButton, 'emit')
+
+			component.onTransferSubmit({ close: jest.fn() }, { userWorkflow: { wfInfo: [orgWf()] } })
+
+			expect(disableSpy).not.toHaveBeenCalled()
+		})
+
+		it('should not call the API when there is nothing to send', () => {
+			const mockPanel = { close: jest.fn() }
+
+			component.onTransferSubmit(mockPanel, { userWorkflow: { wfInfo: [] } })
+			component.onTransferSubmit(mockPanel, { userWorkflow: {} })
+
+			expect(mockApprovalSvc.handleWorkflowV2).not.toHaveBeenCalled()
+			expect(mockPanel.close).not.toHaveBeenCalled()
+		})
+
+		it('should skip wfInfo entries with no field values', () => {
+			const emptyWf = orgWf({ wfId: 'wf-empty', updateFieldValues: '[]' })
+
+			component.onTransferSubmit({ close: jest.fn() }, { userWorkflow: { wfInfo: [orgWf(), emptyWf] } })
+
+			const sent = mockApprovalSvc.handleWorkflowV2.mock.calls[0][0].request
+			expect(sent.map((r: any) => r.wfId)).toEqual(['wf-org'])
+		})
+
+		it('should accept updateFieldValues that is already an array', () => {
+			const fields = [{ toValue: { name: 'New Org' } }]
+
+			component.onTransferSubmit({ close: jest.fn() }, { userWorkflow: { wfInfo: [orgWf({ updateFieldValues: fields })] } })
+
+			const sent = mockApprovalSvc.handleWorkflowV2.mock.calls[0][0].request
+			expect(sent[0].updateFieldValues).toEqual(fields)
+		})
+
+		it('should default deptName to an empty string when missing', () => {
+			component.onTransferSubmit({ close: jest.fn() }, { userWorkflow: { wfInfo: [orgWf({ deptName: undefined })] } })
+
+			const sent = mockApprovalSvc.handleWorkflowV2.mock.calls[0][0].request
+			expect(sent[0].deptName).toBe('')
+		})
+
+		it('should blank comments on APPROVE entries but keep the reason on REJECT entries', () => {
+			component.actionList = [
+				{ wfId: 'wf-group', action: 'APPROVE', comment: 'stale text' },
+				{ wfId: 'wf-desig', action: 'REJECT', comment: 'wrong designation' },
+			]
+
+			component.onTransferSubmit({ close: jest.fn() }, { userWorkflow: { wfInfo: [orgWf()] } })
+
+			const sent = mockApprovalSvc.handleWorkflowV2.mock.calls[0][0].request
+			expect(sent.find((r: any) => r.wfId === 'wf-group').comment).toBe('')
+			expect(sent.find((r: any) => r.wfId === 'wf-desig').comment).toBe('wrong designation')
+		})
+
+		it('should send the request in the same { request: [...] } shape as the profile flow', () => {
+			component.onTransferSubmit({ close: jest.fn() }, { userWorkflow: { wfInfo: [orgWf()] } })
+
+			const payload = mockApprovalSvc.handleWorkflowV2.mock.calls[0][0]
+			expect(Object.keys(payload)).toEqual(['request'])
+			expect(Array.isArray(payload.request)).toBe(true)
+			expect(mockApprovalSvc.handleWorkflow).not.toHaveBeenCalled()
+		})
+	})
+
+	describe('confirmTransferRequest — reject via V2', () => {
+		const orgWf = (overrides: any = {}) => ({
+			actorUUID: 'a1', applicationId: 'app1', serviceName: 'profile', userId: 'u1', wfId: 'wf-org', deptName: 'Dept A',
+			updateFieldValues: JSON.stringify([{ toValue: { name: 'New Org' }, fromValue: { name: 'Old Org' } }]),
+			...overrides,
+		})
+		const groupWf = {
+			actorUUID: 'a1', applicationId: 'app1', serviceName: 'profile', userId: 'u1', wfId: 'wf-group',
+			updateFieldValues: JSON.stringify([{ toValue: { group: 'Group B' } }]),
+		}
+
+		afterEach(() => {
+			mockDialog.open.mockReturnValue({ afterClosed: () => of(true) })
+		})
+
+		it('should reject every pending wf (org, group, designation) in one call with the full request shape', () => {
+			mockDialog.open.mockReturnValue({ afterClosed: () => of(true) })
+
+			component.confirmTransferRequest({}, { userWorkflow: { wfInfo: [orgWf(), groupWf] } }, { source: {} }, { close: jest.fn() })
+
+			expect(mockApprovalSvc.handleWorkflowV2).toHaveBeenCalledTimes(1)
+			expect(mockApprovalSvc.handleWorkflowV2).toHaveBeenCalledWith({
+				request: [
+					{
+						action: 'REJECT',
+						comment: '',
+						state: 'SEND_FOR_APPROVAL',
+						userId: 'u1',
+						applicationId: 'app1',
+						actorUserId: 'a1',
+						wfId: 'wf-org',
+						deptName: 'Dept A',
+						serviceName: 'profile',
+						updateFieldValues: [{ toValue: { name: 'New Org' }, fromValue: { name: 'Old Org' } }],
+					},
+					expect.objectContaining({ action: 'REJECT', wfId: 'wf-group', deptName: '', updateFieldValues: [{ toValue: { group: 'Group B' } }] }),
+				],
+			})
+		})
+
+		it('should show snackbar, close panel, refresh list and clear actionList on success', () => {
+			mockDialog.open.mockReturnValue({ afterClosed: () => of(true) })
+			const mockPanel = { close: jest.fn() }
+			const updateSpy = jest.spyOn(component.updateList, 'emit')
+			component.actionList = [{ wfId: 'wf-group', action: 'APPROVE' }]
+
+			component.confirmTransferRequest({}, { userWorkflow: { wfInfo: [orgWf()] } }, { source: {} }, mockPanel)
+
+			expect(mockSnackBar.open).toHaveBeenCalledWith('Request rejected successfully', 'X', { duration: 5000 })
+			expect(mockPanel.close).toHaveBeenCalled()
+			expect(updateSpy).toHaveBeenCalled()
+			expect(component.actionList).toEqual([])
+		})
+
+		it('should not call the API when there are no pending wfs', () => {
+			mockDialog.open.mockReturnValue({ afterClosed: () => of(true) })
+			const mockPanel = { close: jest.fn() }
+
+			component.confirmTransferRequest({}, { userWorkflow: { wfInfo: [] } }, { source: {} }, mockPanel)
+			component.confirmTransferRequest({}, { userWorkflow: {} }, { source: {} }, mockPanel)
+
+			expect(mockApprovalSvc.handleWorkflowV2).not.toHaveBeenCalled()
+			expect(mockApprovalSvc.handleWorkflow).not.toHaveBeenCalled()
+			expect(mockPanel.close).not.toHaveBeenCalled()
+		})
+
+		it('should accept updateFieldValues that is already an array', () => {
+			mockDialog.open.mockReturnValue({ afterClosed: () => of(true) })
+			const fields = [{ toValue: { name: 'New Org' } }]
+
+			component.confirmTransferRequest({}, { userWorkflow: { wfInfo: [orgWf({ updateFieldValues: fields })] } }, { source: {} }, { close: jest.fn() })
+
+			expect(mockApprovalSvc.handleWorkflowV2.mock.calls[0][0].request[0].updateFieldValues).toEqual(fields)
+		})
+
+		it('should not call the API when the confirm dialog is cancelled', () => {
+			mockDialog.open.mockReturnValue({ afterClosed: () => of(false) })
+			const event = { source: { checked: false } }
+			const data: any = { userWorkflow: { wfInfo: [orgWf()] } }
+
+			component.confirmTransferRequest({}, data, event, { close: jest.fn() })
+
+			expect(mockApprovalSvc.handleWorkflowV2).not.toHaveBeenCalled()
+			expect(event.source.checked).toBe(true)
+			expect(data.enableToggle).toBe(true)
+		})
+	})
+
 	describe('getApprovalUserData — panel reopen resets field actions', () => {
 		it('should reset field.action on all needApprovalList items when panel is reopened', () => {
 			const mockPanel = { expanded: true, close: jest.fn() }
