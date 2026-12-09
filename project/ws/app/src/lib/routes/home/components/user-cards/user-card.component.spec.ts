@@ -611,6 +611,119 @@ describe('UserCardComponent', () => {
 				done()
 			}, 0)
 		})
+
+		// Mock profile (beforeEach): group 'IT', designation 'Developer'
+		const transferData = (needApprovalList: any[]) => ({
+			userWorkflow: { userInfo: { wid: 'user123' } },
+			needApprovalList,
+			noneedApprovalList: [],
+		})
+		const fields = (list: any[]) => list.map((f: any) => f.feildName).sort()
+
+		it('should show group and designation read-only when both are sent unchanged', () => {
+			component.currentFilter = 'transfers'
+			const data: any = transferData([
+				{ label: 'Group', feildName: 'group', value: 'IT' },
+				{ label: 'Designation', feildName: 'designation', value: 'Developer' },
+			])
+
+			component.getUserMappedData([data])
+
+			expect(data.needApprovalList).toEqual([])
+			expect(data.noneedApprovalList).toEqual([
+				{ label: 'Group', feildName: 'group', value: 'IT' },
+				{ label: 'Designation', feildName: 'designation', value: 'Developer' },
+			])
+		})
+
+		it('should keep only the changed group for approval and show designation read-only', () => {
+			component.currentFilter = 'transfers'
+			const data: any = transferData([
+				{ label: 'Group', feildName: 'group', value: 'Group B' },
+				{ label: 'Designation', feildName: 'designation', value: 'Developer' },
+			])
+
+			component.getUserMappedData([data])
+
+			expect(fields(data.needApprovalList)).toEqual(['group'])
+			expect(data.noneedApprovalList).toEqual([{ label: 'Designation', feildName: 'designation', value: 'Developer' }])
+		})
+
+		it('should keep only the changed designation for approval and show group read-only', () => {
+			component.currentFilter = 'transfers'
+			const data: any = transferData([
+				{ label: 'Group', feildName: 'group', value: 'IT' },
+				{ label: 'Designation', feildName: 'designation', value: 'Manager' },
+			])
+
+			component.getUserMappedData([data])
+
+			expect(fields(data.needApprovalList)).toEqual(['designation'])
+			expect(data.noneedApprovalList).toEqual([{ label: 'Group', feildName: 'group', value: 'IT' }])
+		})
+
+		it('should keep both for approval when group and designation are both changed', () => {
+			component.currentFilter = 'transfers'
+			const data: any = transferData([
+				{ label: 'Group', feildName: 'group', value: 'Group B' },
+				{ label: 'Designation', feildName: 'designation', value: 'Manager' },
+			])
+
+			component.getUserMappedData([data])
+
+			expect(fields(data.needApprovalList)).toEqual(['designation', 'group'])
+			expect(data.noneedApprovalList).toEqual([])
+		})
+
+		it('should treat values differing only by case or spaces as unchanged', () => {
+			component.currentFilter = 'transfers'
+			const data: any = transferData([
+				{ label: 'Group', feildName: 'group', value: ' it ' },
+				{ label: 'Designation', feildName: 'designation', value: 'DEVELOPER' },
+			])
+
+			component.getUserMappedData([data])
+
+			expect(data.needApprovalList).toEqual([])
+			expect(fields(data.noneedApprovalList)).toEqual(['designation', 'group'])
+		})
+
+		it('should keep a field for approval when the profile has no current value for it', () => {
+			component.currentFilter = 'transfers'
+			mockUsersService.getUserById.mockReturnValue(of({ profileDetails: { professionalDetails: [{}] } }))
+			const data: any = transferData([{ label: 'Group', feildName: 'group', value: 'Group A' }])
+
+			component.getUserMappedData([data])
+
+			expect(fields(data.needApprovalList)).toEqual(['group'])
+			expect(data.noneedApprovalList).toEqual([])
+		})
+
+		it('should not filter needApprovalList on the profile verification tab', () => {
+			component.currentFilter = 'profileverification'
+			const data: any = transferData([
+				{ label: 'Group', feildName: 'group', value: 'IT' },
+				{ label: 'Designation', feildName: 'designation', value: 'Developer' },
+			])
+
+			component.getUserMappedData([data])
+
+			expect(fields(data.needApprovalList)).toEqual(['designation', 'group'])
+		})
+
+		it('should enable the Approve button once only the changed field is actioned', () => {
+			component.currentFilter = 'transfers'
+			const data: any = transferData([
+				{ label: 'Group', feildName: 'group', value: 'Group B', wfId: 'wf-group' },
+				{ label: 'Designation', feildName: 'designation', value: 'Developer', wfId: 'wf-desig' },
+			])
+
+			component.getUserMappedData([data])
+			component.actionList = [{ wfId: 'wf-group', action: 'APPROVE' }]
+
+			// mirrors [disabled]="appData?.needApprovalList?.length !== actionList?.length"
+			expect(data.needApprovalList.length !== component.actionList.length).toBe(false)
+		})
 	})
 
 	describe('onTransferSubmit', () => {
@@ -938,6 +1051,26 @@ describe('UserCardComponent', () => {
 			component.confirmTransferRequest({}, { userWorkflow: { wfInfo: [orgWf({ updateFieldValues: fields })] } }, { source: {} }, { close: jest.fn() })
 
 			expect(mockApprovalSvc.handleWorkflowV2.mock.calls[0][0].request[0].updateFieldValues).toEqual(fields)
+		})
+
+		it('should send the reason typed on the Group/Designation radio for that field and empty for the rest', () => {
+			mockDialog.open.mockReturnValue({ afterClosed: () => of(true) })
+			component.actionList = [{ wfId: 'wf-group', action: 'REJECT', comment: 'wrong group' }]
+
+			component.confirmTransferRequest({}, { userWorkflow: { wfInfo: [orgWf(), groupWf] } }, { source: {} }, { close: jest.fn() })
+
+			const sent = mockApprovalSvc.handleWorkflowV2.mock.calls[0][0].request
+			expect(sent.find((r: any) => r.wfId === 'wf-group').comment).toBe('wrong group')
+			expect(sent.find((r: any) => r.wfId === 'wf-org').comment).toBe('')
+		})
+
+		it('should fall back to wf.comment when no reason was typed for that field', () => {
+			mockDialog.open.mockReturnValue({ afterClosed: () => of(true) })
+			component.actionList = []
+
+			component.confirmTransferRequest({}, { userWorkflow: { wfInfo: [orgWf({ comment: 'from api' })] } }, { source: {} }, { close: jest.fn() })
+
+			expect(mockApprovalSvc.handleWorkflowV2.mock.calls[0][0].request[0].comment).toBe('from api')
 		})
 
 		it('should not call the API when the confirm dialog is cancelled', () => {
