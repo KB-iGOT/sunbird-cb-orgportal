@@ -1357,10 +1357,8 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
         const rejectList: any[] = []
         _.get(data, 'userWorkflow.wfInfo', []).forEach((wf: any) => {
           const fields = this.parseFieldValues(wf.updateFieldValues)
-          const isOrgTransfer = fields.some((field: any) => field && field.toValue && Object.keys(field.toValue)[0] === 'name')
-          if (isOrgTransfer) {
-            rejectList.push(this.buildTransferRequest(wf, fields, 'REJECT'))
-          }
+          rejectList.push(this.buildTransferRequest(wf, fields, 'REJECT'))
+
         })
         if (rejectList.length > 0) {
           // Same V2 batched structure as profile: { request: [...] }
