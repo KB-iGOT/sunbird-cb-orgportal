@@ -1,19 +1,20 @@
-import { ChangeDetectorRef, Component, OnInit, ViewChild } from '@angular/core'
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild } from '@angular/core'
+import { FormControl } from '@angular/forms'
 import { ActivatedRoute } from '@angular/router'
 import { DownloadReportService } from '../../services/download-report.service'
 import { DatePipe } from '@angular/common'
-import { mergeMap } from 'rxjs/operators'
+import { catchError, debounceTime, filter, map, mergeMap, switchMap, takeUntil } from 'rxjs/operators'
 import * as _ from 'lodash'
-import { forkJoin, of } from 'rxjs'
+import { forkJoin, of, Subject } from 'rxjs'
 import { ReportsVideoComponent } from '../reports-video/reports-video.component'
 import { EventService } from '@sunbird-cb/utils-v2'
 import { TelemetryEvents } from '../../../../head/_services/telemetry.event.model'
-import { HttpErrorResponse, } from '@angular/common/http'
+import { HttpErrorResponse } from '@angular/common/http'
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser'
 import { environment } from '../../../../../../../../../src/environments/environment'
 import { SelectionModel } from '@angular/cdk/collections'
 import { MatDialog } from '@angular/material/dialog'
-import { MatPaginator } from '@angular/material/paginator'
+import { PageEvent } from '@angular/material/paginator'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { MatSort } from '@angular/material/sort'
 import { MatTableDataSource } from '@angular/material/table'
@@ -23,9 +24,9 @@ import { InfoModalComponent } from '../../components/info-modal/info-modal.compo
   selector: 'ws-app-reports-section',
   templateUrl: './reports-section.component.html',
   styleUrls: ['./reports-section.component.scss'],
-  standalone: false
+  standalone: false,
 })
-export class ReportsSectionComponent implements OnInit {
+export class ReportsSectionComponent implements OnInit, OnDestroy {
   configSvc!: any
   userDetails: any
   lastUpdatedOn: string | null = ''
@@ -46,27 +47,26 @@ export class ReportsSectionComponent implements OnInit {
   panelOpenState = true
   panelStateAccessCtrl = true
 
-  orgListData: any = []
-  l1orgListData: any = []
   customReportPwd = ''
   showCustomReportPwd = false
-  departmentType: any
   isOrgHasLeaderRole = true
 
   displayedColumns: string[] = ['select', 'orgName', 'status', 'action']
   dataSource = new MatTableDataSource<any>()
-  selection = new SelectionModel<string>(true, [])
-  hierarchySearchEnableForOrg = false
-  searchTerm: string = '';
-  @ViewChild(MatPaginator, { static: false }) paginator: MatPaginator | null = null
+  selection = new SelectionModel<any>(true, [])
 
-  @ViewChild(MatPaginator, { static: false }) set matPaginator(paginator: MatPaginator) {
-    this.paginator = paginator
-    this.setDataSourceAttributes()
-  }
-  setDataSourceAttributes() {
-    this.dataSource.paginator = this.paginator
-  }
+  // org table: server side pagination and search (org-lookup API)
+  readonly pageSizeOptions = [20, 50, 100]
+  pageNumber = 0
+  pageSize = 50
+  searchQuery = ''
+  totalOrgsCount = 0
+  isOrgsLoading = false
+  searchControl = new FormControl('')
+  /** download status (Success / Failed / Pending) by sbOrgId, so it is kept when the rows are re-fetched */
+  private readonly orgStatusById = new Map<string, string>()
+  private readonly fetchOrgs$ = new Subject<void>()
+  private readonly destroy$ = new Subject<void>()
 
   @ViewChild(MatSort, { static: false }) set matSort(sort: MatSort) {
     if (!this.dataSource.sort) {
@@ -95,8 +95,12 @@ export class ReportsSectionComponent implements OnInit {
     this.getReportInfo()
     this.setTableHeaders()
     this.getAdminTableData(getNoteDetails)
-    this.getFormReadForOrgSearch()
+    this.initOrgsTable()
+  }
 
+  ngOnDestroy() {
+    this.destroy$.next()
+    this.destroy$.complete()
   }
 
   sanitizeHtml(html: string): SafeHtml {
@@ -398,102 +402,96 @@ export class ReportsSectionComponent implements OnInit {
     })
   }
 
-  async getSubDepartment() {
-    try {
-      const res = await this.downloadService.getDepartmentType().toPromise()
-      if (res && res.result && res.result.response && res.result.response.value) {
-        const department = JSON.parse(res.result.response.value)
-        const orgTypes = this.configSvc.unMappedUser.rootOrg.organisationType
-        const targetObject = department.fields.find((obj: any) => obj.value === orgTypes)
-        if (targetObject && targetObject.name) {
-          this.departmentType = targetObject.name.toLowerCase()
-        }
-      }
-    } catch (err) {
-      return
-    }
+  //#region (org table: org-lookup with server side pagination and search)
+  initOrgsTable() {
+    this.fetchOrgs$.pipe(
+      switchMap(() => {
+        this.isOrgsLoading = true
+        return this.downloadService.orgLookup(
+          this.configSvc.userProfile.rootOrgId, this.pageNumber, this.pageSize, this.searchQuery,
+        ).pipe(
+          catchError((err: any) => {
+            this.openSnackbar(_.get(err, 'error.params.errmsg', 'Something went wrong. Please try after sometime.'))
+            return of(null)
+          }),
+        )
+      }),
+      takeUntil(this.destroy$),
+    ).subscribe((res: any) => {
+      this.isOrgsLoading = false
+      this.totalOrgsCount = _.get(res, 'result.count', 0)
+      this.setOrgRows(_.get(res, 'result.organizations', []))
+    })
+
+    // search 1s after the user stops typing; a new search starts from the first page with an empty table.
+    // skipped when the trimmed text is the one already searched (e.g. only a trailing space was added)
+    this.searchControl.valueChanges.pipe(
+      debounceTime(1000),
+      map((value: string | null) => (value ?? '').trim()),
+      filter((query: string) => query !== this.searchQuery),
+      takeUntil(this.destroy$),
+    ).subscribe((query: string) => {
+      this.searchQuery = query
+      this.resetOrgsTable()
+      this.fetchOrgs$.next()
+    })
+
+    this.fetchOrgs$.next()
   }
 
-  async filterOrgsSearch() {
+  onPageChange(event: PageEvent) {
+    this.pageNumber = event.pageIndex
+    this.pageSize = event.pageSize
+    this.fetchOrgs$.next()
+  }
+
+  private resetOrgsTable() {
+    this.pageNumber = 0
+    this.totalOrgsCount = 0
+    this.dataSource.data = []
+  }
+
+  private setOrgRows(orgs: any[]) {
     const user = this.configSvc.userProfile
-    await this.getSubDepartment()
-    const req = {
-      identifier: [user.rootOrgId],
-      parentType: this.departmentType,
-    }
-    //not org
+    let rows = (orgs ?? [])
+      .filter((org: any) => org?.id)
+      .map((org: any) => ({ orgName: org.name, sbOrgId: org.id }))
 
-    if (!this.hierarchySearchEnableForOrg) {
-      return this.downloadService.searchOrgs(req).subscribe((response: any) => {
-        if (response && response.result && response.result.response && response.result.response.length > 0) {
-          this.orgListData = response.result.response
-
-          this.downloadService.getOrgsOfDepartment(this.orgListData[0].mapId).subscribe(res => {
-            if (res && res.result && res.result.response) {
-              const l1orgListData = res.result.response.content
-              this.l1orgListData = l1orgListData.filter((item: any) => item.sbOrgId !== null && item.sbOrgId !== '')
-            } else {
-              this.l1orgListData = []
-            }
-            this.updateDataSource()
-            this.changeDetector.detectChanges()
-          })
-        } else {
-          this.orgListData.push({
-            orgName: user.departmentName,
-            sbOrgId: user.rootOrgId,
-          })
-          this.updateDataSource()
-          this.changeDetector.detectChanges()
-        }
-      }, (err: any) => {
-        if (err.error && err.error.params && err.error.params.errmsg) {
-          this.openSnackbar(err.error.params.errmsg)
-        } else {
-          this.openSnackbar('Something went wrong. Please try after sometime.')
-        }
-      })
-    } else {
-      this.orgListData.push({
-        orgName: user.departmentName,
-        sbOrgId: user.rootOrgId,
-      })
-      return this.downloadService.searchOrgByHierarchy(req).subscribe((res: any) => {
-        if (res && res.result && res.result.response && res.result.response.content && res.result.response.content.length) {
-          const l1orgListData = res.result.response.content
-          this.l1orgListData = l1orgListData && l1orgListData?.filter((item: any) => item.sbOrgId !== null && item.sbOrgId !== '')
-        } else if (res && res.result && res.result.response && res.result.response?.length) {
-          const l1orgListData = res.result.response
-          this.l1orgListData = l1orgListData && l1orgListData?.filter((item: any) => item.sbOrgId !== null && item.sbOrgId !== '')
-        } else {
-          this.l1orgListData = []
-        }
-        this.updateDataSource()
-        this.changeDetector.detectChanges()
-      }, (err: any) => {
-        if (err.error && err.error.params && err.error.params.errmsg) {
-          this.openSnackbar(err.error.params.errmsg)
-        } else {
-          this.openSnackbar('Something went wrong. Please try after sometime.')
-        }
-      })
-
+    // keep the user's own org on top of the first page, as long as it matches the search
+    const rootOrgMatches = !this.searchQuery || (user.departmentName ?? '').toLowerCase().includes(this.searchQuery.toLowerCase())
+    if (this.pageNumber === 0 && rootOrgMatches && !rows.some((row: any) => row.sbOrgId === user.rootOrgId)) {
+      rows.unshift({ orgName: user.departmentName, sbOrgId: user.rootOrgId })
     }
 
+    // reuse already selected rows so the selection survives page / search changes,
+    // and put back the download status of rows that were downloaded earlier
+    const selectedById = new Map(this.selection.selected.map((row: any) => [row.sbOrgId, row]))
+    rows = rows.map((row: any) => {
+      const tableRow = selectedById.get(row.sbOrgId) ?? row
+      const status = this.orgStatusById.get(tableRow.sbOrgId)
+      if (status) {
+        tableRow.status = status
+      }
+      return tableRow
+    })
 
+    this.dataSource.data = rows
+    this.changeDetector.detectChanges()
   }
+  //#endregion
 
+  /** true when every row of the current page is selected */
   isAllSelected() {
-    const numSelected = this.selection.selected.length
-    const numRows = this.dataSource.data.length
-    return numSelected === numRows
+    const rows = this.dataSource.data
+    return rows.length > 0 && rows.every((row: any) => this.selection.isSelected(row))
   }
 
+  /** selects / deselects the rows of the current page, selections on other pages are kept */
   masterToggle() {
     if (this.isAllSelected()) {
-      this.selection.clear()
+      this.selection.deselect(...this.dataSource.data)
     } else {
-      this.dataSource.data.forEach(row => this.selection.select(row))
+      this.selection.select(...this.dataSource.data)
     }
   }
 
@@ -505,75 +503,34 @@ export class ReportsSectionComponent implements OnInit {
     this.selection.clear()
   }
 
-  updateDataSource(failedItems?: any[]) {
-    const selectedIds = new Set(this.selection.selected.map((row: any) => row.sbOrgId))
-
-    this.dataSource.data = [...this.orgListData]
-    if (this.l1orgListData && this.l1orgListData.length > 0) {
-      this.dataSource.data.push(...this.l1orgListData)
-    }
-
-    this.dataSource.filterPredicate = (data: any, filter: string) => {
-      // Convert both data.orgName and filter to lowercase and check if orgName contains the filter
-      return data.orgName.toLowerCase().includes(filter)
-    }
-
-    if (failedItems && failedItems.length > 0) {
-      failedItems.forEach((failedItem: any) => {
-        const index = this.dataSource.data.findIndex((existingItem: any) =>
-          existingItem.sbOrgId === failedItem.sbOrgId
-        )
-
-        if (index !== -1) {
-
-          if (JSON.stringify(this.dataSource.data[index]) !== JSON.stringify(failedItem)) {
-
-            this.dataSource.data[index] = { ...this.dataSource.data[index], ...failedItem }
-          }
-        }
-      })
-    }
-
-    if (selectedIds.size > 0) {
-      this.selection.clear()
-      this.dataSource.data.forEach((row: any) => {
-        if (selectedIds.has(row.sbOrgId)) {
-          this.selection.select(row)
-        }
-      })
-    }
-  }
-
   downloadReportsForEach(event: MouseEvent, retryItem?: any) {
     event.stopPropagation()
     const rootOrgId = this.configSvc.userProfile.rootOrgId
-    const items = retryItem ? retryItem : this.selection.selected
-    if (!items || items.length === 0) {
+    const items = retryItem ?? this.selection.selected
+    if (!items?.length) {
       return
     }
 
     const dialogRef = this.dialog.open(InfoModalComponent, {
       panelClass: 'info-dialog-download',
-      data: { type: 'download-file-with-progress', items, rootOrgId },
+      data: { items, rootOrgId, type: 'download-file-with-progress' },
       disableClose: true,
     })
 
     dialogRef.afterClosed().subscribe((result: any) => {
-      if (result && result.password) {
+      if (result?.password) {
         this.customReportPwd = result.password
       }
-      if (result && result.results && Array.isArray(result.results)) {
-        const failedItems: any[] = []
+      if (Array.isArray(result?.results)) {
         result.results.forEach((r: any) => {
           const selectedItem = items.find((it: any) => it.sbOrgId === r.item?.sbOrgId)
           if (selectedItem) {
             selectedItem.status = r.status === 'Success' ? 'Success' : 'Failed'
-            if (r.status !== 'Success') {
-              failedItems.push(selectedItem)
-            }
+            this.orgStatusById.set(selectedItem.sbOrgId, selectedItem.status)
           }
         })
-        this.updateDataSource(failedItems)
+        // selected items are the table rows themselves, re-assign to re-render their status
+        this.dataSource.data = [...this.dataSource.data]
         this.raiseTelemetry()
         this.changeDetector.detectChanges()
       }
@@ -583,57 +540,8 @@ export class ReportsSectionComponent implements OnInit {
   retryDownload(event: MouseEvent, item: any) {
     event.stopPropagation()
     item.status = 'Pending'
+    this.orgStatusById.set(item.sbOrgId, item.status)
     const retryItem = [item]
     this.downloadReportsForEach(event, retryItem)
-  }
-
-  getFormReadForOrgSearch() {
-    let payload = {
-      "request": {
-        "type": "page",
-        "subType": "mdoOrgHierarchy",
-        "action": "page-configuration",
-        "component": "portal",
-        "rootOrgId": this.configSvc.unMappedUser.rootOrgId
-      }
-    }
-    this.downloadService.getFormReadForOrgSearch(payload).toPromise().then((publicConfig) => {
-      if (publicConfig && publicConfig.mdoOrgHierarchyLevelEnabled && publicConfig.mdoOrgHierarchyLevelEnabled.all) {
-        this.hierarchySearchEnableForOrg = true
-        this.filterOrgsSearch()
-        //  console.log('this.configSvc', this.configSvc)
-      } else if (publicConfig && publicConfig.mdoOrgHierarchyLevelEnabled && publicConfig.mdoOrgHierarchyLevelEnabled.forOrg &&
-        publicConfig.mdoOrgHierarchyLevelEnabled.forOrg.length && publicConfig.mdoOrgHierarchyLevelEnabled.forOrg.includes(this.configSvc?.userProfile?.rootOrgId)
-      ) {
-        this.hierarchySearchEnableForOrg = true
-        this.filterOrgsSearch()
-        //  console.log('this.configSvc', this.configSvc)
-      } else {
-        this.hierarchySearchEnableForOrg = false
-        this.filterOrgsSearch()
-      }
-
-      // this.configSvc.iGOTAIConfig = {
-      //   "aiTutor": true,
-      //   "iGOTAI": true,
-      //   "subTitles": true,
-      //   "transcription": true
-      // }
-      if (publicConfig && publicConfig.error && publicConfig.error.status === 404) {
-        this.hierarchySearchEnableForOrg = false
-        this.filterOrgsSearch()
-      }
-    })
-
-  }
-
-  applyFilter() {
-    const filterValue = this.searchTerm.toLowerCase()
-    this.dataSource.filter = filterValue  // This triggers the filterPredicate
-
-    // Reset the paginator to the first page after each filter
-    if (this.dataSource.paginator) {
-      this.dataSource.paginator.firstPage()
-    }
   }
 }
