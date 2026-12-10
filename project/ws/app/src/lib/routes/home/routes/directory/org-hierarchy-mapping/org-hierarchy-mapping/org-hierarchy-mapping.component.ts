@@ -64,6 +64,7 @@ export class OrgHierarchyMappingComponent implements OnInit, AfterViewInit {
   public organizationCtrl: FormControl = new FormControl();
   public searchControl: FormControl = new FormControl();
   parentOrgReadData: any
+  organisationHierarchyCreated: boolean = false
 
   constructor(
     private snackbar: MatSnackBar,
@@ -211,7 +212,7 @@ export class OrgHierarchyMappingComponent implements OnInit, AfterViewInit {
     } else {
       selectedOrg = this.filteredOrganizations.find(org => org.identifier === this.organizationCtrl.value)
     }
-    return !!selectedOrg && !!selectedOrg.orgHierarchyFrameworkId
+    return !!selectedOrg?.id && this.organisationHierarchyCreated
   }
 
   cancelHierarchyCreation() {
@@ -424,6 +425,9 @@ export class OrgHierarchyMappingComponent implements OnInit, AfterViewInit {
         }).pipe(catchError(() => of(null))),
       }).pipe(
         switchMap(({ orgRes, hierarchyRes }) => {
+          // hierarchyRes is null when the call fails (non-2xx is caught above), so a body here means HTTP 200
+          this.organisationHierarchyCreated = !!(hierarchyRes && hierarchyRes.params
+            && (hierarchyRes.params.status || '').toUpperCase() === 'SUCCESS')
           if (!(orgRes && orgRes.params && (orgRes.params.status || '').toLowerCase() === 'success' && orgRes.result?.response)) {
             if (orgRes?.error?.params?.errMsg) {
               this.snackbar.open(`${orgRes.error.params.errMsg}`)

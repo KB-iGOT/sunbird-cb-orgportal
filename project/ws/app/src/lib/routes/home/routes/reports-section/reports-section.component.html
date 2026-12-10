@@ -82,8 +82,8 @@
                     <mat-icon class="search mt-4">
                       search
                     </mat-icon>
-                    <input class="ml-5 mt-2" [type]="text" placeholder="Search Organisation" [(ngModel)]="searchTerm"
-                      (keyup)="applyFilter()" matInput>
+                    <input class="ml-5 mt-2" type="text" placeholder="Search Organisation" [formControl]="searchControl"
+                      matInput>
                   </div>
 
                 </mat-form-field>
@@ -128,10 +128,16 @@
 
                 <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
                 <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
+                <tr class="mat-row" *matNoDataRow>
+                  <td class="mat-cell p-4" [attr.colspan]="displayedColumns.length">
+                    {{ isOrgsLoading ? 'Loading organisations...' : 'No organisations found' }}
+                  </td>
+                </tr>
               </table>
 
-              <mat-paginator [pageSize]="20" [pageSizeOptions]="[20, 50, 100]" showFirstLastButtons="true"
-                aria-label="Select page"></mat-paginator>
+              <mat-paginator [length]="totalOrgsCount" [pageIndex]="pageNumber" [pageSize]="pageSize"
+                [pageSizeOptions]="pageSizeOptions" [disabled]="isOrgsLoading" showFirstLastButtons="true"
+                (page)="onPageChange($event)" aria-label="Select page"></mat-paginator>
             </div>
           </ng-container>
         </ng-container>
