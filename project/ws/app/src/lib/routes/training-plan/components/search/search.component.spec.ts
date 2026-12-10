@@ -322,7 +322,6 @@ describe('SearchComponent', () => {
                     // courseCategory built from the contentType argument.
                     filters: {
                         courseCategory: ['Course'],
-                        isScrom: { ne: true },
                         organisation: [],
                         'competencies_v6.competencyArea': [],
                         'competencies_v6.competencyTheme': [],
@@ -335,41 +334,33 @@ describe('SearchComponent', () => {
             }))
         })
 
-        it('should exclude SCORM content for every content category', () => {
+        it('should not filter out SCORM content for any content category', () => {
             const categories = ['Course', 'Standalone Assessment', 'Program', 'Blended program', 'Curated program', 'Moderated Course']
 
             categories.forEach(category => component.getContent(category))
 
             expect(mockTrainingPlanService.getAllContent).toHaveBeenCalledTimes(categories.length)
             mockTrainingPlanService.getAllContent.mock.calls.forEach(([req]: any[]) => {
-                expect(req.request.filters.isScrom).toEqual({ ne: true })
+                expect(req.request.filters).not.toHaveProperty('isScrom')
             })
         })
 
-        it('should keep the SCORM filter when provider and competency filters are applied', () => {
+        it('should not add a SCORM filter when provider and competency filters are applied', () => {
             component.getContent('Course', { providers: ['provider1'] })
 
-            expect(mockTrainingPlanService.getAllContent).toHaveBeenCalledWith(expect.objectContaining({
-                request: expect.objectContaining({
-                    filters: expect.objectContaining({
-                        isScrom: { ne: true },
-                        organisation: ['provider1'],
-                    })
-                })
-            }))
+            const [req] = mockTrainingPlanService.getAllContent.mock.calls[0]
+            expect(req.request.filters.organisation).toEqual(['provider1'])
+            expect(req.request.filters).not.toHaveProperty('isScrom')
         })
 
-        it('should keep the SCORM filter when searching by text', () => {
+        it('should not add a SCORM filter when searching by text', () => {
             component.searchText = 'search query'
 
             component.getContent('Course')
 
-            expect(mockTrainingPlanService.getAllContent).toHaveBeenCalledWith(expect.objectContaining({
-                request: expect.objectContaining({
-                    filters: expect.objectContaining({ isScrom: { ne: true } }),
-                    query: 'search query'
-                })
-            }))
+            const [req] = mockTrainingPlanService.getAllContent.mock.calls[0]
+            expect(req.request.query).toBe('search query')
+            expect(req.request.filters).not.toHaveProperty('isScrom')
         })
 
         it('should not call the API when no content type is given', () => {
@@ -390,7 +381,6 @@ describe('SearchComponent', () => {
                     filters: expect.objectContaining({
                         // 'Moderated Course' is passed through to courseCategory as-is.
                         courseCategory: ['Moderated Course'],
-                        isScrom: { ne: true }
                     })
                 })
             }))
