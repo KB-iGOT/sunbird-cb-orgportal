@@ -35,14 +35,14 @@ import { DatePipe } from '@angular/common'
 const EMAIL_PATTERN = /^[a-zA-Z0-9]+[a-zA-Z0-9._-]*[a-zA-Z0-9]+@[a-zA-Z0-9]+([-a-zA-Z0-9]*[a-zA-Z0-9]+)?(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,4}$/
 
 @Component({
-    selector: 'ws-widget-user-card',
-    templateUrl: './user-card.component.html',
-    styleUrls: ['./user-card.component.scss'],
-    providers: [
-        { provide: DateAdapter, useClass: AppDateAdapter },
-        { provide: MAT_DATE_FORMATS, useValue: APP_DATE_FORMATS },
-    ],
-    standalone: false
+  selector: 'ws-widget-user-card',
+  templateUrl: './user-card.component.html',
+  styleUrls: ['./user-card.component.scss'],
+  providers: [
+    { provide: DateAdapter, useClass: AppDateAdapter },
+    { provide: MAT_DATE_FORMATS, useValue: APP_DATE_FORMATS },
+  ],
+  standalone: false
 })
 export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, AfterViewInit {
   @Input() userId: any
@@ -331,9 +331,14 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
               const professionalDetails = (professionalDetailsList && professionalDetailsList[0]) || {}
               const currentGroup = professionalDetails.group || ''
               const currentDesignation = professionalDetails.designation || ''
-              const needApprovalFields = (data.needApprovalList || []).map((f: any) => f.feildName)
 
               if (this.currentFilter === 'transfers') {
+                // Group/Designation sent unchanged with a transfer: show read-only, not Approve/Reject
+                const currentValues: any = { group: currentGroup, designation: currentDesignation }
+                const isUnchanged = (f: any) => !!f.value &&
+                  String(f.value).trim().toLowerCase() === String(currentValues[f.feildName] || '').trim().toLowerCase()
+                data.needApprovalList = (data.needApprovalList || []).filter((f: any) => !isUnchanged(f))
+                const needApprovalFields = data.needApprovalList.map((f: any) => f.feildName)
                 data.noneedApprovalList = []
                 if (!needApprovalFields.includes('group') && currentGroup) {
                   data.noneedApprovalList.push({ label: 'Group', feildName: 'group', value: currentGroup })
@@ -1223,54 +1228,53 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
     // }
   }
 
-  onTransferSubmit(panel: any, appData: any) {
+  /** Builds a transfer workflow request in the same shape as the profile flow's actionList entries. */
+  private buildTransferRequest(wf: any, fields: any[], action: 'APPROVE' | 'REJECT'): any {
+    const picked = this.actionList.find((x: any) => x.wfId === wf.wfId)
+    return {
+      action,
+      comment: (picked && picked.comment) || wf.comment || '',
+      state: 'SEND_FOR_APPROVAL',
+      userId: wf.userId,
+      applicationId: wf.applicationId,
+      actorUserId: wf.actorUUID,
+      wfId: wf.wfId,
+      deptName: wf.deptName || '',
+      serviceName: wf.serviceName,
+      updateFieldValues: fields,
+    }
+  }
 
-    appData.userWorkflow.wfInfo.forEach((wf: any) => {
+  onTransferSubmit(panel: any, appData: any) {
+    // Keep the admin's explicit Group/Designation choices; approve every other pending wf (incl. the org transfer)
+    _.get(appData, 'userWorkflow.wfInfo', []).forEach((wf: any) => {
       const fields = this.parseFieldValues(wf.updateFieldValues)
-      if (fields.length > 0) {
-        const req = {
-          action: 'APPROVE',
-          comment: '',
-          actorUserId: wf.actorUUID,
-          applicationId: wf.applicationId,
-          serviceName: wf.serviceName,
-          state: 'SEND_FOR_APPROVAL',
-          updateFieldValues: fields,
-          userId: wf.userId,
-          wfId: wf.wfId,
-          deptName: wf.deptName,
-        }
-        const existing = this.actionList.findIndex((x: any) => x.wfId === wf.wfId)
-        if (existing > -1) {
-          this.actionList[existing] = req
-        } else {
-          this.actionList.push(req)
-        }
+      if (fields.length > 0 && !this.actionList.some((x: any) => x.wfId === wf.wfId)) {
+        this.actionList.push(this.buildTransferRequest(wf, fields, 'APPROVE'))
       }
     })
-    const datalength = this.actionList.length
-    this.actionList.forEach((req: any, index: any) => {
+    if (this.actionList.length === 0) {
+      return
+    }
+    this.actionList.forEach((req: any) => {
       if (req.action === 'APPROVE') {
         req.comment = ''
       }
-      let request: any = {
-        request: [req]
-      }
-      this.onApproveOrRejectClick(request, false)
-      if (index === datalength - 1) {
-        panel.close()
-        this.comment = ''
-        setTimeout(() => {
-          this.openSnackbar('Request has been updated')
-          this.updateList.emit()
-          // tslint:disable-next-line
-        }, 100)
-      }
-      if (this.approvalData.length === 0) {
-        this.disableButton.emit()
-      }
     })
 
+    // Single batched call, same as profile: { request: [...] }
+    this.approvalSvc.handleWorkflowV2({ request: this.actionList }).subscribe((res: any) => {
+      if (res && res.result && res.result.data) {
+        panel.close()
+        this.comment = ''
+        this.actionList = []
+        this.openSnackbar('Request has been updated')
+        this.updateList.emit()
+        if (this.approvalData.length === 0) {
+          this.disableButton.emit()
+        }
+      }
+    })
   }
 
   clearApprovalSelection(field: any) {
@@ -1356,35 +1360,23 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
     })
     dialog.afterClosed().subscribe((v: any) => {
       if (v) {
-        let orgReq = {}
-        data.userWorkflow.wfInfo.forEach((wf: any) => {
+        const rejectList: any[] = []
+        _.get(data, 'userWorkflow.wfInfo', []).forEach((wf: any) => {
           const fields = this.parseFieldValues(wf.updateFieldValues)
-          if (fields.length > 0) {
-            fields.forEach((field: any) => {
-              if (!field.toValue) { return }
-              const labelKey = Object.keys(field.toValue)[0]
-              if (labelKey === 'name') {
-                orgReq = {
-                  action: 'REJECT',
-                  actorUserId: wf.actorUUID,
-                  applicationId: wf.applicationId,
-                  serviceName: wf.serviceName,
-                  state: 'SEND_FOR_APPROVAL',
-                  updateFieldValues: fields,
-                  userId: wf.userId,
-                  wfId: wf.wfId,
-                }
-              }
-            })
-          }
+          rejectList.push(this.buildTransferRequest(wf, fields, 'REJECT'))
+
         })
-        this.approvalSvc.handleWorkflow(orgReq).subscribe((res: any) => {
-          if (res) {
-            this.openSnackbar('Request rejected successfully')
-            panel.close()
-            this.updateList.emit()
-          }
-        })
+        if (rejectList.length > 0) {
+          // Same V2 batched structure as profile: { request: [...] }
+          this.approvalSvc.handleWorkflowV2({ request: rejectList }).subscribe((res: any) => {
+            if (res) {
+              this.openSnackbar('Request rejected successfully')
+              panel.close()
+              this.actionList = []
+              this.updateList.emit()
+            }
+          })
+        }
 
         // setTimeout(handleRRequest, 1000)
         // this.markStatus('NOT-MY-USER', data.user)
