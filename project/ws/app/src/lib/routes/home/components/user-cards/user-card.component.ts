@@ -1066,15 +1066,25 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
                   roles: Array.from(this.userRoles),
                 },
               }
-              this.usersSvc.addUserToRole(dreq).subscribe(res => {
-                if (res) {
-                  this.updateUserDataForm.reset({ roles: '' })
-                  // this.openSnackbar('User role updated Successfully')q
-                  this.openSnackbar('User updated Successfully, updated data will be reflecting in sometime.')
-                  panel.close()
-                  this.updateList.emit()
-                  this.searchByEnterKey.emit('')
-                }
+              this.usersSvc.addUserToRole(dreq).subscribe({
+                next: res => {
+                  if (res) {
+                    this.updateUserDataForm.reset({ roles: '' })
+                    // this.openSnackbar('User role updated Successfully')q
+                    this.openSnackbar('User updated Successfully, updated data will be reflecting in sometime.')
+                    panel.close()
+                    this.updateList.emit()
+                    this.searchByEnterKey.emit('')
+                  }
+                },
+                error: (err: { error: any }) => {
+                  const errmsg = err && err.error && err.error.params && err.error.params.errmsg
+                  if (errmsg && errmsg !== 'null') {
+                    this.openSnackbar(errmsg)
+                  } else {
+                    this.openSnackbar('Error in updating user roles')
+                  }
+                },
               })
             } else {
               this.openSnackbar('Select new roles')
