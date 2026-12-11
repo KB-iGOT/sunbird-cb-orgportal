@@ -47,13 +47,13 @@ describe('OrgUsersResolve', () => {
     })
   })
 
-  describe('resolve() - non-ministry org', () => {
-    it('should call getOrgReadData once and set orgData when org is not ministry type', (done: any) => {
+  describe('resolve() - org that is neither ministry nor state', () => {
+    it('should call getOrgReadData once and set orgData when org is not ministry or state type', (done: any) => {
       const mockOrgResponse = {
         result: {
           response: {
             orgName: 'Test Org',
-            ministryOrStateType: 'state',
+            ministryOrStateType: 'spv',
           },
         },
       }
@@ -108,6 +108,50 @@ describe('OrgUsersResolve', () => {
         expect(result.orgData).toBeUndefined()
         expect(result.parentOrgData).toBeNull()
         expect(result.error).toBeNull()
+        done()
+      })
+    })
+  })
+
+  describe('resolve() - state org', () => {
+    it('should read the parent state org the same way as a ministry', (done: any) => {
+      const mockOrgData = {
+        orgName: 'Public Works Department',
+        ministryOrStateType: 'state',
+        ministryOrStateId: 'parent-state-id',
+      }
+      const mockParentOrgData = { orgName: 'Uttar Pradesh', id: 'parent-state-id', orgHierarchyFrameworkStatus: 'Completed' }
+
+      mockOrgHieService.getOrgReadData
+        .mockReturnValueOnce(of({ result: { response: mockOrgData } }))
+        .mockReturnValueOnce(of({ result: { response: mockParentOrgData } }))
+
+      const route: any = { queryParams: { roleId: 'state-org-123' } }
+      const state: any = {}
+
+      resolver.resolve(route, state).subscribe((result: any) => {
+        expect(mockOrgHieService.getOrgReadData).toHaveBeenCalledTimes(2)
+        expect(mockOrgHieService.getOrgReadData).toHaveBeenNthCalledWith(2, {
+          request: { organisationId: 'parent-state-id' },
+        })
+        expect(result.orgData).toEqual(mockOrgData)
+        expect(result.parentOrgData).toEqual(mockParentOrgData)
+        expect(mockOrgHieService.setParentOrgData).toHaveBeenCalledWith(mockParentOrgData)
+        done()
+      })
+    })
+
+    it('should match the org type case-insensitively', (done: any) => {
+      mockOrgHieService.getOrgReadData
+        .mockReturnValueOnce(of({ result: { response: { ministryOrStateType: 'State', ministryOrStateId: 'parent-state-id' } } }))
+        .mockReturnValueOnce(of({ result: { response: { id: 'parent-state-id' } } }))
+
+      const route: any = { queryParams: { roleId: 'state-org-456' } }
+      const state: any = {}
+
+      resolver.resolve(route, state).subscribe((result: any) => {
+        expect(mockOrgHieService.getOrgReadData).toHaveBeenCalledTimes(2)
+        expect(result.parentOrgData).toEqual({ id: 'parent-state-id' })
         done()
       })
     })
