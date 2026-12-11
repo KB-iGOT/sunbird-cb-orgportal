@@ -357,6 +357,63 @@ describe('UserCardComponent', () => {
 		)
 	})
 
+	describe('onSubmit — addUserToRole error handling', () => {
+		const makeForm = (overrides: any = {}) => ({
+			valid: true,
+			value: { roles: ['CONTENT_CREATOR'] },
+			reset: jest.fn(),
+			controls: {
+				dob: { value: new Date('1990-01-01') },
+				domicileMedium: { value: '' },
+				gender: { value: '' },
+				category: { value: '' },
+				mobile: { value: '9876543210' },
+				primaryEmail: { value: 'john@example.com' },
+				designation: { value: 'Developer' },
+				group: { value: 'IT' },
+				pincode: { value: '' },
+				employeeID: { value: '' },
+				bpCoTrainerRole: { value: '' },
+				...overrides,
+			},
+		})
+
+		beforeEach(() => {
+			mockUsersService.updateUserDetails.mockReturnValue(of({ success: true }))
+			// MDO_LEADER can edit roles
+			component['isMdoLeader'] = true
+			component['isMdoAdmin'] = false
+			component.orguserRoles = ['PUBLIC']
+			component.userRoles = new Set(['CONTENT_CREATOR'])
+		})
+
+		it('should show backend errmsg from addUserToRole error response', () => {
+			const { throwError } = require('rxjs')
+			mockUsersService.addUserToRole.mockReturnValue(
+				throwError(() => ({ error: { params: { errmsg: 'User role update failed' } } }))
+			)
+			const mockUser = { userId: 'user123', organisations: [{ roles: ['PUBLIC'] }] }
+			const mockPanel = { close: jest.fn() }
+
+			component.onSubmit(makeForm() as any, mockUser, mockPanel)
+
+			expect(mockSnackBar.open).toHaveBeenCalledWith('User role update failed', 'X', expect.any(Object))
+		})
+
+		it('should show fallback message when addUserToRole error has no errmsg', () => {
+			const { throwError } = require('rxjs')
+			mockUsersService.addUserToRole.mockReturnValue(
+				throwError(() => ({ error: { params: { errmsg: null } } }))
+			)
+			const mockUser = { userId: 'user123', organisations: [{ roles: ['PUBLIC'] }] }
+			const mockPanel = { close: jest.fn() }
+
+			component.onSubmit(makeForm() as any, mockUser, mockPanel)
+
+			expect(mockSnackBar.open).toHaveBeenCalledWith('Error in updating user roles', 'X', expect.any(Object))
+		})
+	})
+
 	it('should handle approvals submission', () => {
 		// Setup
 		const mockPanel = { close: jest.fn() }
