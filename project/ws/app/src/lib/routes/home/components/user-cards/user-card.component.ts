@@ -2,9 +2,10 @@ import {
   AfterViewChecked,
   AfterViewInit,
   ChangeDetectorRef,
-  Component, ElementRef, EventEmitter, Input, OnChanges, OnInit, Output,
+  Component, DestroyRef, ElementRef, EventEmitter, Input, OnChanges, OnInit, Output,
   QueryList, SimpleChanges, TemplateRef, ViewChild, ViewChildren,
 } from '@angular/core'
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { UntypedFormGroup, UntypedFormControl, Validators } from '@angular/forms'
 import { UsersService } from '../../../users/services/users.service'
 import { MatChipInputEvent } from '@angular/material/chips'
@@ -158,7 +159,8 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
     private route: ActivatedRoute, private snackBar: MatSnackBar,
     private events: EventService,
     private datePipe: DatePipe,
-    private cdr: ChangeDetectorRef) {
+    private cdr: ChangeDetectorRef,
+    private destroyRef: DestroyRef) {
     this.updateUserDataForm = new UntypedFormGroup({
       designation: new UntypedFormControl('', []),
       group: new UntypedFormControl('', [Validators.required]),
@@ -244,6 +246,7 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
       .pipe(
         debounceTime(250),
         distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(searchText => {
         this.loadDesignations(searchText)
@@ -319,7 +322,7 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
     approvalData.forEach((data: any) => {
       if (data.userWorkflow && data.userWorkflow.userInfo) {
         const id = data.userWorkflow.userInfo.wid
-        this.usersSvc.getUserById(id).subscribe({
+        this.usersSvc.getUserById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
           next: (res: any) => {
             if (res) {
               data.user = res
@@ -585,7 +588,7 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
   // }
 
   async loadRoles() {
-    this.roleservice.getAllRoles().subscribe({
+    this.roleservice.getAllRoles().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (_data: any) => {
         const parseRoledata = JSON.parse(_data.result.response.value)
         this.orgTypeList = parseRoledata.orgTypeList
@@ -638,7 +641,7 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
 
   onEditUser(user: any, pnael: any) {
     let userval = user
-    this.usersSvc.getUserById(user.userId).subscribe({
+    this.usersSvc.getUserById(user.userId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res: any) => {
         if (res) {
           userval = res
@@ -707,7 +710,7 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
       const profileData = profileDataAll.profileDetails
       this.updateTags(profileData)
 
-      this.usersSvc.getUserById(user.userId).subscribe({
+      this.usersSvc.getUserById(user.userId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: (res: any) => {
           if (res) {
             // tslint:disable-next-line
@@ -1086,7 +1089,7 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
                   roles: Array.from(this.userRoles),
                 },
               }
-              this.usersSvc.addUserToRole(dreq).subscribe({
+              this.usersSvc.addUserToRole(dreq).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
                 next: res => {
                   if (res) {
                     this.updateUserDataForm.reset({ roles: '' })
@@ -1232,7 +1235,7 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
   /* tslint:enable */
   // single aprrove or reject
   onApproveOrRejectClick(req: any, displayMsg: boolean = false) {
-    this.approvalSvc.handleWorkflowV2(req).subscribe({
+    this.approvalSvc.handleWorkflowV2(req).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res: any) => {
         if (res.result.data) {
           if (res.result.data && displayMsg) {
@@ -1298,7 +1301,7 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
     })
 
     // Single batched call, same as profile: { request: [...] }
-    this.approvalSvc.handleWorkflowV2({ request: this.actionList }).subscribe({
+    this.approvalSvc.handleWorkflowV2({ request: this.actionList }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res: any) => {
         if (res && res.result && res.result.data) {
           panel.close()
@@ -1408,7 +1411,7 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
         })
         if (rejectList.length > 0) {
           // Same V2 batched structure as profile: { request: [...] }
-          this.approvalSvc.handleWorkflowV2({ request: rejectList }).subscribe({
+          this.approvalSvc.handleWorkflowV2({ request: rejectList }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
             next: (res: any) => {
               if (res) {
                 this.openSnackbar('Request rejected successfully')
@@ -1581,7 +1584,7 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
         roles: Array.from(this.userRoles),
       },
     }
-    this.usersSvc.addUserToRole(dreq).subscribe({
+    this.usersSvc.addUserToRole(dreq).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res: any) => {
         if (res) {
           if (this.activeTab === 'mentor') {
@@ -1603,11 +1606,15 @@ export class UserCardComponent implements OnInit, OnChanges, AfterViewChecked, A
         }
       },
       error: (_err: any) => {
+        // Undo the optimistic userRoles change and reset the toggle
         if (event.checked) {
+          this.userRoles.delete('MENTOR')
           this.snackBar.open('Error While Assign User as a Mentor')
         } else {
+          this.userRoles.add('MENTOR')
           this.snackBar.open('Error While Removing User as a Mentor')
         }
+        event.source.checked = !event.checked
       },
     })
   }
