@@ -4,6 +4,10 @@ import { Observable, of } from 'rxjs'
 import { catchError, map, switchMap } from 'rxjs/operators'
 import { OrgHierarchyService } from '../services/org-hierarchy.service'
 
+// org types whose parent (ministry or state) holds the org hierarchy framework, so the parent is read
+// for its framework status, eg. before the bulk transfer sample file can be downloaded
+const PARENT_FRAMEWORK_ORG_TYPES = ['ministry', 'state']
+
 export interface IOrgUsersResolveData {
   orgData: any
   parentOrgData: any | null
@@ -33,7 +37,7 @@ export class OrgUsersResolve {
     return this.orgHieService.getOrgReadData(requestBody).pipe(
       switchMap((data: any) => {
         const orgData = data?.result?.response
-        if (orgData?.ministryOrStateType === 'ministry') {
+        if (PARENT_FRAMEWORK_ORG_TYPES.includes(orgData?.ministryOrStateType?.toLowerCase())) {
           const parentReqBody = {
             request: {
               organisationId: orgData.ministryOrStateId,
