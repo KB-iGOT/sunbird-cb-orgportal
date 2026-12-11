@@ -60,6 +60,10 @@ const mockChangeDetectorRef = {
 	detectChanges: jest.fn()
 }
 
+const mockDestroyRef = {
+	onDestroy: jest.fn().mockReturnValue(() => {}),
+}
+
 describe('UserCardComponent', () => {
 	let component: UserCardComponent
 	const datePipe = new DatePipe('en-US')
@@ -155,7 +159,8 @@ describe('UserCardComponent', () => {
 			mockSnackBar as any,
 			mockEvents as any,
 			datePipe,
-			mockChangeDetectorRef as any
+			mockChangeDetectorRef as any,
+			mockDestroyRef as any,
 		)
 
 		// Initialize sample data
@@ -503,7 +508,8 @@ describe('UserCardComponent', () => {
 			mockSnackBar as any,
 			mockEvents as any,
 			datePipe,
-			mockChangeDetectorRef as any
+			mockChangeDetectorRef as any,
+			mockDestroyRef as any,
 		)
 
 		// Test ISO format date
@@ -529,7 +535,8 @@ describe('UserCardComponent', () => {
 				mockSnackBar as any,
 				mockEvents as any,
 				datePipe,
-				mockChangeDetectorRef as any
+				mockChangeDetectorRef as any,
+				mockDestroyRef as any,
 			)
 		})
 
@@ -1231,6 +1238,119 @@ describe('UserCardComponent', () => {
 				],
 			}
 			expect(appData.needApprovalList.length !== component.actionList.length).toBe(false)
+		})
+	})
+
+	describe('saveMentorProfile — error handling', () => {
+		const mockUser = { userId: 'user123', rootOrgId: 'org123', roles: [{ role: 'CONTENT_CREATOR' }] }
+
+		beforeEach(() => {
+			component.userRoles = new Set(['CONTENT_CREATOR'])
+		})
+
+		it('should undo MENTOR addition and reset toggle when assign request fails', () => {
+			const { throwError } = require('rxjs')
+			mockUsersService.addUserToRole.mockReturnValue(throwError(() => new Error('network error')))
+			const event = { checked: true, source: { checked: true } }
+
+			component.saveMentorProfile(mockUser, event)
+
+			expect(component.userRoles.has('MENTOR')).toBe(false)
+			expect(event.source.checked).toBe(false)
+			expect(mockSnackBar.open).toHaveBeenCalledWith('Error While Assign User as a Mentor')
+		})
+
+		it('should undo MENTOR removal and reset toggle when remove request fails', () => {
+			const { throwError } = require('rxjs')
+			mockUsersService.addUserToRole.mockReturnValue(throwError(() => new Error('network error')))
+			component.userRoles = new Set(['CONTENT_CREATOR', 'MENTOR'])
+			const event = { checked: false, source: { checked: false } }
+
+			component.saveMentorProfile(mockUser, event)
+
+			expect(component.userRoles.has('MENTOR')).toBe(true)
+			expect(event.source.checked).toBe(true)
+			expect(mockSnackBar.open).toHaveBeenCalledWith('Error While Removing User as a Mentor')
+		})
+	})
+
+	describe('onApproveOrRejectClick — error handling', () => {
+		it('should show error snackbar when handleWorkflowV2 fails', () => {
+			const { throwError } = require('rxjs')
+			mockApprovalSvc.handleWorkflowV2.mockReturnValue(throwError(() => new Error('server error')))
+
+			component.onApproveOrRejectClick({ request: [] }, true)
+
+			expect(mockSnackBar.open).toHaveBeenCalledWith('Error processing request', 'X', expect.any(Object))
+		})
+	})
+
+	describe('onTransferSubmit — error handling', () => {
+		it('should show error snackbar when batched workflow call fails', () => {
+			const { throwError } = require('rxjs')
+			mockApprovalSvc.handleWorkflowV2.mockReturnValue(throwError(() => new Error('server error')))
+			component.currentFilter = 'transfers'
+			component.approvalData = []
+			component.actionList = []
+			const wf = {
+				actorUUID: 'a1', applicationId: 'app1', serviceName: 'profile', userId: 'u1', wfId: 'wf-org', deptName: 'D',
+				updateFieldValues: JSON.stringify([{ toValue: { name: 'New Org' } }]),
+			}
+
+			component.onTransferSubmit({ close: jest.fn() }, { userWorkflow: { wfInfo: [wf] } })
+
+			expect(mockSnackBar.open).toHaveBeenCalledWith('Error processing request', 'X', expect.any(Object))
+		})
+	})
+
+	describe('confirmTransferRequest — error handling', () => {
+		it('should show error snackbar when reject workflow call fails', () => {
+			const { throwError } = require('rxjs')
+			mockApprovalSvc.handleWorkflowV2.mockReturnValue(throwError(() => new Error('server error')))
+			mockDialog.open.mockReturnValue({ afterClosed: () => of(true) })
+			const wf = {
+				actorUUID: 'a1', applicationId: 'app1', serviceName: 'profile', userId: 'u1', wfId: 'wf-org', deptName: 'D',
+				updateFieldValues: JSON.stringify([{ toValue: { name: 'New Org' } }]),
+			}
+
+			component.confirmTransferRequest({}, { userWorkflow: { wfInfo: [wf] } }, { source: {} }, { close: jest.fn() })
+
+			expect(mockSnackBar.open).toHaveBeenCalledWith('Error rejecting request', 'X', expect.any(Object))
+		})
+	})
+
+	describe('loadRoles — error handling', () => {
+		it('should show error snackbar when getAllRoles fails', async () => {
+			const { throwError } = require('rxjs')
+			mockRolesService.getAllRoles.mockReturnValue(throwError(() => new Error('network error')))
+
+			await component.loadRoles()
+
+			expect(mockSnackBar.open).toHaveBeenCalledWith('Error loading roles', 'X', expect.any(Object))
+		})
+	})
+
+	describe('onEditUser — error handling', () => {
+		it('should show error snackbar when getUserById fails', () => {
+			const { throwError } = require('rxjs')
+			mockUsersService.getUserById.mockReturnValue(throwError(() => new Error('not found')))
+			component.designationsMeta = [{ name: 'Developer' }]
+
+			component.onEditUser({ userId: 'user123' }, { open: jest.fn() })
+
+			expect(mockSnackBar.open).toHaveBeenCalledWith('Error fetching user details', 'X', expect.any(Object))
+		})
+	})
+
+	describe('getUerData — error handling', () => {
+		it('should show error snackbar when getUserById fails', () => {
+			const { throwError } = require('rxjs')
+			mockUsersService.getUserById.mockReturnValue(throwError(() => new Error('not found')))
+			const mockPanel = { expanded: true }
+
+			component.getUerData({ userId: 'user123', profileDetails: {} }, mockPanel as any, 0)
+
+			expect(mockSnackBar.open).toHaveBeenCalledWith('Error fetching user details', 'X', expect.any(Object))
 		})
 	})
 
