@@ -1,6 +1,6 @@
 import { Router } from '@angular/router'
 import { DomSanitizer } from '@angular/platform-browser'
-import { of } from 'rxjs'
+import { of, Subject, throwError } from 'rxjs'
 import { EventService } from '@sunbird-cb/utils-v2'
 import { ApprovalPendingComponent } from './approval-pending.component'
 import { ApprovalsService } from '../../../services/approvals.service'
@@ -292,7 +292,7 @@ describe('ApprovalPendingComponent', () => {
 	})
 
 	describe('fetchTransfers', () => {
-		it('should include GROUP_CHANGE and DESIGNATION_CHANGE in requestType payload', () => {
+		it('should list with ORG_TRANSFER only and look up GROUP_CHANGE and DESIGNATION_CHANGE separately', () => {
 			component.departName = 'testDepartment'
 			const mockResponse = {
 				result: {
@@ -313,7 +313,10 @@ describe('ApprovalPendingComponent', () => {
 			component.fetchTransfers(20)
 
 			expect(mockApprService.getApprovalsList).toHaveBeenCalledWith(expect.objectContaining({
-				requestType: ['ORG_TRANSFER', 'GROUP_CHANGE', 'DESIGNATION_CHANGE'],
+				requestType: ['ORG_TRANSFER'], offset: 0, limit: 20,
+			}))
+			expect(mockApprService.getApprovalsList).toHaveBeenLastCalledWith(expect.objectContaining({
+				requestType: ['ORG_TRANSFER', 'GROUP_CHANGE', 'DESIGNATION_CHANGE'], query: '',
 			}))
 		})
 
@@ -387,21 +390,85 @@ describe('ApprovalPendingComponent', () => {
 			expect(component.transfersData.length).toBe(1)
 			expect(component.transfersData[0].userWorkflow.userInfo.wid).toBe('user-1')
 		})
-		it('should set totalTransfersRecords to match filtered transfersData length when API count differs', () => {
-			component.departName = 'testDepartment'
-			const mockResponse = {
-				result: {
-					count: 1,
-					data: [{
-						userInfo: { first_name: 'Group Only User', wid: 'user-1', tag: '' },
-						wfInfo: [{ orgTansferRequest: false, createdOn: '2023-02-01T00:00:00.000Z' }],
-					}],
-				},
-			}
-			mockApprService.getApprovalsList.mockReturnValue(of(mockResponse))
-			component.fetchTransfers(20)
-			expect(component.transfersData.length).toBe(0)
-			expect(component.totalTransfersRecords).toBe(0)
+
+		describe('count and group/designation requests', () => {
+			const row = (wid: string, wfInfo: any[]) => ({ userInfo: { first_name: 'Transfer User', wid }, wfInfo })
+			const org = (wid: string) => ({ wfId: `org-${wid}`, orgTansferRequest: true })
+			// list call has only ORG_TRANSFER, lookup call has all the types
+			const mockApi = (lookup$: any) => mockApprService.getApprovalsList.mockImplementation((req: any) =>
+				req.requestType.length === 1 ? of({ result: { count: 25, data: [row('u1', [org('u1')])] } }) : lookup$)
+
+			it('should use the API count and add requests of the same user without duplicates', () => {
+				component.currentFilter = 'transfers'
+				mockApi(of({
+					result: {
+						count: 2, data: [
+							row('u2', [{ wfId: 'group-u2' }]),
+							row('u1', [{ wfId: 'group-u1' }, org('u1'), { wfId: 'desg-u1' }]),
+						],
+					},
+				}))
+				component.fetchTransfers(20)
+				expect(component.totalTransfersRecords).toBe(25)
+				expect(component.transfersData.length).toBe(1)
+				expect(component.transfersData[0].userWorkflow.wfInfo.map((wf: any) => wf.wfId)).toEqual(['org-u1', 'group-u1', 'desg-u1'])
+			})
+
+			it('should make a single lookup call for all the listed users', () => {
+				component.currentFilter = 'transfers'
+				component.totalProfileVerificationRecords = 150
+				const users = ['u1', 'u2', 'u3']
+				mockApprService.getApprovalsList.mockImplementation((req: any) => of({
+					result: {
+						count: 3,
+						data: users.map(u => row(u, req.requestType.length === 1 ? [org(u)] : [org(u), { wfId: `group-${u}` }])),
+					},
+				}))
+				component.fetchTransfers(20)
+				expect(mockApprService.getApprovalsList).toHaveBeenCalledTimes(2)
+				expect(mockApprService.getApprovalsList).toHaveBeenLastCalledWith(expect.objectContaining({ query: '', offset: 0, limit: 153 }))
+				component.transfersData.forEach((d: any) => expect(d.userWorkflow.wfInfo.length).toBe(2))
+			})
+
+			it('should look up by name only the users missing in the single lookup', () => {
+				component.currentFilter = 'transfers'
+				mockApprService.getApprovalsList.mockImplementation((req: any) => {
+					if (req.requestType.length === 1) {
+						return of({ result: { count: 2, data: [row('u1', [org('u1')]), row('u2', [org('u2')])] } })
+					}
+					return of({ result: { count: 2, data: req.query ? [row('u2', [org('u2'), { wfId: 'group-u2' }])] : [row('u1', [org('u1')])] } })
+				})
+				component.fetchTransfers(20)
+				expect(mockApprService.getApprovalsList).toHaveBeenCalledTimes(3)
+				const u2 = component.transfersData.find((d: any) => d.userWorkflow.userInfo.wid === 'u2')
+				expect(u2.userWorkflow.wfInfo.map((wf: any) => wf.wfId)).toEqual(['org-u2', 'group-u2'])
+			})
+
+			it('should make only one call when just the count is needed', () => {
+				mockApi(of({ result: { count: 0, data: [] } }))
+				component.fetchTransfers(1)
+				expect(mockApprService.getApprovalsList).toHaveBeenCalledTimes(1)
+				expect(component.totalTransfersRecords).toBe(25)
+			})
+
+			it('should still list the transfer and inform the user when the lookup fails', () => {
+				component.currentFilter = 'transfers'
+				mockApi(throwError(() => new Error('failed')))
+				component.fetchTransfers(20)
+				expect(component.transfersData.length).toBe(1)
+				expect(mockSnackbar.open).toHaveBeenCalled()
+			})
+
+			it('should ignore a late response of an older request', () => {
+				const older = new Subject<any>()
+				const newer = new Subject<any>()
+				mockApprService.getApprovalsList.mockReturnValueOnce(older).mockReturnValueOnce(newer)
+				component.fetchTransfers(1)
+				component.fetchTransfers(20)
+				newer.next({ result: { count: 2, data: [row('u1', [org('u1')]), row('u2', [org('u2')])] } })
+				older.next({ result: { count: 2, data: [row('u1', [org('u1')])] } })
+				expect(component.transfersData.length).toBe(2)
+			})
 		})
 	})
 

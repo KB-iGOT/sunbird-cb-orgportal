@@ -322,6 +322,7 @@ describe('SearchComponent', () => {
                     // courseCategory built from the contentType argument.
                     filters: {
                         courseCategory: ['Course'],
+                        status: ['Live', 'Retired'],
                         organisation: [],
                         'competencies_v6.competencyArea': [],
                         'competencies_v6.competencyTheme': [],
@@ -332,6 +333,20 @@ describe('SearchComponent', () => {
                     query: ''
                 })
             }))
+        })
+
+        it('should read the status of the content and keep it on the content shown', () => {
+            mockTrainingPlanService.getAllContent.mockReturnValue(of({
+                count: 2,
+                content: [{ identifier: 'c1', status: 'Live' }, { identifier: 'c2', status: 'Retired' }],
+            }))
+
+            component.getContent('Course')
+
+            const [req] = mockTrainingPlanService.getAllContent.mock.calls[0]
+            expect(req.request.fields).toContain('status')
+            expect(mockTpdsSvc.trainingPlanContentData.data.content.map((item: any) => item.status))
+                .toEqual(['Live', 'Retired'])
         })
 
         it('should not filter out SCORM content for any content category', () => {

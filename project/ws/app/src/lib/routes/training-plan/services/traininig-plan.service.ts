@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core'
 import { HttpClient, HttpHeaders } from '@angular/common/http'
 import { Observable, forkJoin, of } from 'rxjs'
 import { map } from 'rxjs/operators'
+import { TrainingPlanContent } from '../models/training-plan.model'
 // tslint:disable
 import _ from 'lodash'
 // tslint:enable
@@ -159,7 +160,7 @@ export class TrainingPlanService {
       'gradeLevel', 'identifier', 'medium', 'resourceType',
       'primaryCategory', 'contentType', 'channel', 'organisation', 'trackable', 'posterImage',
       'idealScreenSize', 'learningMode', 'creatorLogo', 'duration', 'programDuration',
-      'version', 'avgRating', 'secureSettings', 'courseCategory']
+      'version', 'avgRating', 'secureSettings', 'courseCategory', 'status']
     if (competencyKey) {
       fields.push(competencyKey)
     }
@@ -168,6 +169,7 @@ export class TrainingPlanService {
         secureSettings,
         filters: {
           identifier: identifiers,
+          status: [...TrainingPlanContent.CONTENT_SEARCH_STATUS],
         },
         offset: 0,
         limit: identifiers.length,

@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, Output, OnInit, ChangeDetectorRef, View
 import { MatPaginator, PageEvent } from '@angular/material/paginator'
 import { TrainingPlanDataSharingService } from '../../services/training-plan-data-share.service'
 import { SafeUrl } from '@angular/platform-browser'
+import { TrainingPlanContent } from '../../models/training-plan.model'
 
 @Component({
     selector: 'ws-app-standard-card',
@@ -56,6 +57,11 @@ export class StandardCardComponent implements OnInit {
       return !!item.selected
     }
     return this.tpdsSvc.isContentSelected(item.identifier)
+  }
+
+  /** Content retired after it was published, it is shown greyed out and cannot be picked */
+  isRetired(item: any): boolean {
+    return item?.status === TrainingPlanContent.STATUS_RETIRED
   }
 
   selectContentItem(event: any, item: any) {

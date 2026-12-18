@@ -1,13 +1,17 @@
 <ng-container>
     <div class="flex flex-3 flex-row card-grid-container flex-wrap">
         <div class="flex course-card margin-right-xl" *ngFor="let item of contentData">
-            <mat-card [ngClass]="isSelected(item) ? 'active-card':''" class="card-standard-container mr-5 padding-remove">
+            <mat-card [ngClass]="isSelected(item) ? 'active-card':''" [class.retired-card]="isRetired(item)"
+                class="card-standard-container mr-5 padding-remove">
+                <div class="retired-overlay" *ngIf="isRetired(item)">
+                    <span class="retired-badge">Retired</span>
+                </div>
                 <mat-card-content class="min-top">
-                    <div style="position: relative; z-index: 1;">
+                    <div class="card-media">
                         <ng-container>
                             <div class="card-select-box" *ngIf="checkboxVisibility">
                                 <mat-checkbox class="card-select-check" [checked]="isSelected(item)"
-                                    [disabled]="item?.courseCategory === multilingualCourses"
+                                    [disabled]="item?.courseCategory === multilingualCourses || isRetired(item)"
                                     (change)="selectContentItem($event, item)"></mat-checkbox>
                             </div>
                             <div class="card-cross-icon" *ngIf="showDeleteFlag">

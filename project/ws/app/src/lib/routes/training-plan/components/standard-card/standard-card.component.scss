@@ -674,3 +674,54 @@ $title-line-count: 2;
 .card-standard-container {
   overflow: visible !important;
 }
+
+.card-media {
+  position: relative;
+  z-index: 1;
+}
+
+.retired-overlay {
+  position: absolute;
+  inset: 0;
+  background: #0009;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  border-radius: inherit;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.retired-badge {
+  background: #d13924;
+  color: #fff;
+  padding: 2px 75px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 14px;
+  box-shadow: 0 2px 8px #0000004d;
+  transform: rotate(325deg);
+  position: relative;
+  top: 8px;
+  left: -69px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  /* stylelint-disable */
+  font-family: 'Lato-Regular';
+  /* stylelint-enable */
+}
+
+// The overlay covers the whole card. Only the delete button is lifted above it, so retired
+// content can still be taken off the plan
+.retired-card {
+  isolation: isolate;
+
+  .card-media {
+    z-index: auto;
+  }
+
+  .card-cross-icon {
+    z-index: 11;
+  }
+}

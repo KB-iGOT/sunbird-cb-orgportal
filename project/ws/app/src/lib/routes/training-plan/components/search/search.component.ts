@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, Output, OnInit } from '@angular/core'
 import { ActivatedRoute } from '@angular/router'
 import { TrainingPlanService } from './../../services/traininig-plan.service'
 import { TrainingPlanDataSharingService } from './../../services/training-plan-data-share.service'
+import { TrainingPlanContent } from '../../models/training-plan.model'
 /* tslint:disable */
 import _ from 'lodash'
 /* tslint:enable */
@@ -145,6 +146,7 @@ export class SearchComponent implements OnInit {
           filters: {
             //primaryCategory: [contentType === 'Moderated Course' ? 'Course' : contentType],
             courseCategory: [contentType],
+            status: [...TrainingPlanContent.CONTENT_SEARCH_STATUS],
             /* tslint:disable */
             organisation: applyFilterObj && applyFilterObj['providers'] && applyFilterObj['providers'].length ? applyFilterObj['providers'] : [],
             [`${this.compentencyKey.vKey}.${this.compentencyKey.vCompetencyArea}`]: applyFilterObj && applyFilterObj[this.compentencyKey.vCompetencyArea] && applyFilterObj[this.compentencyKey.vCompetencyArea].length ? applyFilterObj[this.compentencyKey.vCompetencyArea] : [],
@@ -160,7 +162,7 @@ export class SearchComponent implements OnInit {
             'gradeLevel', 'identifier', 'medium', 'resourceType',
             'primaryCategory', 'contentType', 'channel', 'organisation', 'trackable', 'posterImage',
             'idealScreenSize', 'learningMode', 'creatorLogo', 'duration', 'programDuration',
-            'version', 'avgRating', `${this.compentencyKey.vKey}`, 'secureSettings', 'courseCategory'],
+            'version', 'avgRating', `${this.compentencyKey.vKey}`, 'secureSettings', 'courseCategory', 'status'],
         },
       }
       this.trainingPlanService.getAllContent(filterObj).subscribe((res: any) => {
