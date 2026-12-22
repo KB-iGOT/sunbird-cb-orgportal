@@ -240,6 +240,59 @@ describe('SingleUserCreationComponent', () => {
             expect(component.masterData.mdoRoles).toEqual(['ADMIN', 'CONTENT_CREATOR'])
         })
 
+        it('should default ngoRoles to an empty array when NGO org type is missing', () => {
+            component.isNgo = false
+            component.isMdoLeader = false
+            component.isMoAdmin = false
+
+            expect(() => component.getOrgRolesList()).not.toThrow()
+
+            expect(component.masterData.ngoRoles).toEqual([])
+            expect(component.masterData.mdoRoles).toEqual(['ADMIN', 'CONTENT_CREATOR'])
+        })
+
+        it('should default ngoRoles to an empty array when NGO org type has no roles', () => {
+            rolesServiceMock.getAllRoles.mockReturnValue(of({
+                result: {
+                    response: {
+                        value: JSON.stringify({
+                            orgTypeList: [
+                                { name: 'MDO', roles: ['PUBLIC'] },
+                                { name: 'NGO' },
+                            ],
+                        }),
+                    },
+                },
+            }))
+            component.isNgo = true
+
+            component.getOrgRolesList()
+
+            expect(component.masterData.ngoRoles).toEqual([])
+            expect(component.filteredRoles).toEqual([])
+        })
+
+        it('should set ngoRoles and use them as filteredRoles when user is NGO', () => {
+            rolesServiceMock.getAllRoles.mockReturnValue(of({
+                result: {
+                    response: {
+                        value: JSON.stringify({
+                            orgTypeList: [
+                                { name: 'MDO', roles: ['PUBLIC', 'MDO_ADMIN'] },
+                                { name: 'NGO', roles: ['PUBLIC', 'NGO_ADMIN'] },
+                            ],
+                        }),
+                    },
+                },
+            }))
+            component.isNgo = true
+
+            component.getOrgRolesList()
+
+            expect(component.masterData.ngoRoles).toEqual(['PUBLIC', 'NGO_ADMIN'])
+            expect(component.filteredRoles).toEqual(['PUBLIC', 'NGO_ADMIN'])
+        })
+
         it('should handle roles list fetch error', () => {
             rolesServiceMock.getAllRoles.mockReturnValue(
                 throwError(new HttpErrorResponse({ status: 500, statusText: 'Error' }))
