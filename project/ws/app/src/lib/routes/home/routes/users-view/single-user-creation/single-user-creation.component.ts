@@ -519,7 +519,7 @@ export class SingleUserCreationComponent implements OnInit, AfterViewInit, OnDes
             const mdoArray = this.masterData.rolesList.orgTypeList.find((elem: any) => elem.name === 'MDO')
             const ngoArray = this.masterData.rolesList.orgTypeList.find((elem: any) => elem.name === 'NGO')
             this.masterData['mdoRoles'] = mdoArray.roles || []
-            this.masterData['ngoRoles'] = ngoArray.roles || []
+            this.masterData['ngoRoles'] = ngoArray?.roles || []
             // Filter based on isMdoLeader flag
             if (this.isNgo) {
               this.filteredRoles = this.masterData?.ngoRoles
