@@ -134,21 +134,21 @@
           <ng-container *ngIf="preEventControls['speakerType'].value">
             <label for="event-details-speaker-name" class="field-label">Speaker Name</label>
             <mat-form-field appearance="outline" class="full-width">
-              <mat-chip-list id="event-details-speaker-name" #speakerChipList aria-label="Speaker selection">
-                <mat-chip *ngFor="let speaker of preEventForm.controls['selectedSpeaker'].value"
-                  [selectable]="selectable" [removable]="removable" (removed)="removeSpeaker(speaker)">
+              <mat-chip-grid id="event-details-speaker-name" #speakerChipList aria-label="Speaker selection">
+                <mat-chip-row *ngFor="let speaker of preEventForm.controls['selectedSpeaker'].value"
+                  [removable]="removable" (removed)="removeSpeaker(speaker)">
                   {{ speaker?.name }}
                   <ng-container *ngIf="!isSpeakerDisabled && isDraft && eventStatus !== 'live'">
                     <mat-icon matChipRemove *ngIf="removable">cancel</mat-icon>
                   </ng-container>
-                </mat-chip>
+                </mat-chip-row>
                 <ng-container *ngIf="preEventForm?.controls['speakerType'].value !== 'courseCreator'">
                   <input placeholder="Enter speaker name" #speakerInput [matChipInputFor]="speakerChipList"
                     [matChipInputSeparatorKeyCodes]="separatorKeysCodes" [matChipInputAddOnBlur]="true"
                     (matChipInputTokenEnd)="addSpeakerFromInput($event)"
                     [disabled]="isSpeakerDisabled || !isDraft || eventStatus === 'live'" />
                 </ng-container>
-              </mat-chip-list>
+              </mat-chip-grid>
             </mat-form-field>
           </ng-container>
         </div>
