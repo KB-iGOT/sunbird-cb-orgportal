@@ -132,4 +132,66 @@ describe('AppNavBarComponent', () => {
         component.showDashboard()
         expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('app/my-dashboard-temp/temp')
     })
+
+    describe('dashboard menu', () => {
+        const mdo = { id: 'mdo', label: 'MDO Dashboard', url: '/app/my-dashboard', openInNewTab: true }
+        const demand = { id: 'demand', label: 'Demand Dashboard', url: '/app/demand', enabled: true }
+        beforeEach(() => {
+            mockConfigService.appsConfig = { features: { feature_mydashboard: { id: 'feature_mydashboard' } } }
+        })
+
+        const load = (dashboardMenu?: any) => {
+            mockConfigService.globalConfig = { cbpPlanYear: {}, dashboardMenu }
+            component.ngOnInit()
+            return component.dashboardMenu
+        }
+
+        it('should keep only enabled options that have a label and url', () => {
+            const menu = load({
+                icon: 'bar_chart',
+                options: [
+                    mdo,
+                    demand,
+                    { ...demand, id: 'off', enabled: false },
+                    { ...demand, id: 'noUrl', url: '' },
+                    { ...demand, id: 'noLabel', label: '' },
+                    null,
+                ],
+            })
+            expect(menu && menu.icon).toBe('bar_chart')
+            expect(menu && menu.options.map(option => option.id)).toEqual(['mdo', 'demand'])
+        })
+
+        it.each([
+            ['is missing', undefined],
+            ['is switched off', { enabled: false, options: [mdo] }],
+            ['has no options list', { enabled: true }],
+            ['has no usable option', { options: [{ ...mdo, enabled: false }] }],
+        ])('should fall back to the feature button when the menu %s', (_case, menu) => {
+            expect(load(menu)).toBeNull()
+            expect(component.isDashboardActive()).toBe(false)
+        })
+
+        it('should fall back to the feature button when the global config failed to load', () => {
+            mockConfigService.globalConfig = null
+            component.ngOnInit()
+            expect(component.dashboardMenu).toBeNull()
+        })
+
+        it.each([
+            ['the user has no access to the dashboard feature', { features: { feature_home: {} } }],
+            ['the apps config is not loaded', null],
+        ])('should not show the menu when %s', (_case, appsConfig) => {
+            mockConfigService.appsConfig = appsConfig
+            expect(load({ options: [mdo, demand] })).toBeNull()
+        })
+
+        it('should be active only on a same-tab dashboard', () => {
+            load({ options: [mdo, demand] })
+            mockRouter.url = '/app/demand?tab=1'
+            expect(component.isDashboardActive()).toBe(true)
+            mockRouter.url = '/app/my-dashboard'
+            expect(component.isDashboardActive()).toBe(false)
+        })
+    })
 })
