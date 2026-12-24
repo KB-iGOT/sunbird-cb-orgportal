@@ -151,8 +151,14 @@ export class AppNavBarComponent implements OnInit, OnChanges, OnDestroy {
    * Dashboard dropdown, read from `data.dashboardMenu` of the global page-configuration form
    * that InitService loads at startup. Null when it is missing, switched off or has no usable
    * option, so the header keeps the feature button configured in apps.json.
+   *
+   * Also null when the user has no access to the dashboard feature: InitService drops such
+   * features from appsConfig, and the feature button then renders nothing.
    */
   private getDashboardMenu(): IDashboardMenu | null {
+    if (!_.has(this.configSvc.appsConfig, ['features', this.dashboardFeatureId])) {
+      return null
+    }
     const menu: IDashboardMenu | undefined = _.get(this.configSvc.globalConfig, 'dashboardMenu')
     if (!menu || !isSwitchedOn(menu) || !Array.isArray(menu.options)) {
       return null
