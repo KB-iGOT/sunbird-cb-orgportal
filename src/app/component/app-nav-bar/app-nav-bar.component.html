@@ -99,8 +99,28 @@
 </mat-toolbar>
 <ng-template #navbarSide let-item="item">
   <ng-container *ngIf="item.type === 'widgetButton'" [sbUiResolverWidget]="item.config"></ng-container>
-  <ws-widget-btn-feature *ngIf="item.type === 'featureButton' && item.config.actionBtnId !== 'feature_notification'"
-    [id]="item.config.actionBtnId" [widgetData]="item.config" [showFixedLength]="true"></ws-widget-btn-feature>
+  <ng-container *ngIf="item.type === 'featureButton' && item.config.actionBtnId !== 'feature_notification'">
+    <!-- Dashboard dropdown comes from the global page-configuration form (data.dashboardMenu); otherwise the plain feature button -->
+    <div *ngIf="item.config.actionBtnId === dashboardFeatureId && dashboardMenu; else plainFeatureButton">
+      <button type="button" matRipple class="dashboard-menu-trigger flex items-center flex-col px-4 box-sizing-box"
+        [matMenuTriggerFor]="dashboardMenuRef" [class.ws-mat-selected-home-menu]="isDashboardActive()"
+        [title]="dashboardMenu.toolTip || 'Dashboard'" [attr.aria-label]="dashboardMenu.toolTip || 'Dashboard'">
+        <mat-icon>{{ dashboardMenu.icon || 'bar_chart' }}</mat-icon>
+      </button>
+      <mat-menu #dashboardMenuRef="matMenu" xPosition="before" class="dashboard-dropdown">
+        <ng-container *ngFor="let option of dashboardMenu.options">
+          <a mat-menu-item *ngIf="option.openInNewTab" [href]="option.url" target="_blank" rel="noopener noreferrer"
+            [title]="option.toolTip || option.label">{{ option.label }}</a>
+          <a mat-menu-item *ngIf="!option.openInNewTab" [routerLink]="option.url"
+            [title]="option.toolTip || option.label">{{ option.label }}</a>
+        </ng-container>
+      </mat-menu>
+    </div>
+    <ng-template #plainFeatureButton>
+      <ws-widget-btn-feature [id]="item.config.actionBtnId" [widgetData]="item.config"
+        [showFixedLength]="true"></ws-widget-btn-feature>
+    </ng-template>
+  </ng-container>
   <div class="p-4" *ngIf="item.type === 'notificationButton'">
     <div #notificationTrigger [matMenuTriggerFor]="menu" class="relative cursor-pointer" (click)="onBellClick()"
       title="Notifications" role="button" aria-label="Notifications" tabindex="0"
