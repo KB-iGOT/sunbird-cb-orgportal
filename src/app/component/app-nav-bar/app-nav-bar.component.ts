@@ -10,6 +10,26 @@ import * as _ from 'lodash'
 import { Subscription } from 'rxjs'
 import { environment } from '../../../environments/environment'
 import { MatSnackBar } from '@angular/material/snack-bar'
+
+export interface IDashboardMenuOption {
+  id: string
+  label: string
+  url: string
+  enabled?: boolean
+  openInNewTab?: boolean
+  toolTip?: string
+}
+
+export interface IDashboardMenu {
+  enabled?: boolean
+  icon?: string
+  toolTip?: string
+  options: IDashboardMenuOption[]
+}
+
+/** Only an explicit `enabled: false` in the form switches a menu or option off */
+const isSwitchedOn = (entry: { enabled?: boolean }) => entry.enabled ?? true
+
 @Component({
     selector: 'ws-app-nav-bar',
     templateUrl: './app-nav-bar.component.html',
@@ -45,6 +65,9 @@ export class AppNavBarComponent implements OnInit, OnChanges, OnDestroy {
   private myNotificationsSubscription!: Subscription
   environment: any
   roles: string[] = []
+  /** Header feature button that is replaced by the dashboard dropdown when the form provides one */
+  readonly dashboardFeatureId = 'feature_mydashboard'
+  dashboardMenu: IDashboardMenu | null = null
   constructor(
     private domSanitizer: DomSanitizer,
     private configSvc: ConfigurationsService,
@@ -74,6 +97,7 @@ export class AppNavBarComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnInit() {
+    this.dashboardMenu = this.getDashboardMenu()
     this.router.events.subscribe((e: Event) => {
       if (e instanceof NavigationEnd) {
         if (e.url.includes('/public/logout')) {
@@ -121,6 +145,32 @@ export class AppNavBarComponent implements OnInit, OnChanges, OnDestroy {
         this.getMyCount()
       }
     })
+  }
+
+  /**
+   * Dashboard dropdown, read from `data.dashboardMenu` of the global page-configuration form
+   * that InitService loads at startup. Null when it is missing, switched off or has no usable
+   * option, so the header keeps the feature button configured in apps.json.
+   *
+   * Also null when the user has no access to the dashboard feature: InitService drops such
+   * features from appsConfig, and the feature button then renders nothing.
+   */
+  private getDashboardMenu(): IDashboardMenu | null {
+    if (!_.has(this.configSvc.appsConfig, ['features', this.dashboardFeatureId])) {
+      return null
+    }
+    const menu: IDashboardMenu | undefined = _.get(this.configSvc.globalConfig, 'dashboardMenu')
+    if (!menu || !isSwitchedOn(menu) || !Array.isArray(menu.options)) {
+      return null
+    }
+    const options = menu.options.filter(option => option && isSwitchedOn(option) && option.label && option.url)
+    return options.length ? { ...menu, options } : null
+  }
+
+  /** Highlights the dashboard icon while the user is on one of its same-tab dashboards */
+  isDashboardActive(): boolean {
+    return !!this.dashboardMenu && this.dashboardMenu.options
+      .some(option => !option.openInNewTab && this.router.url.startsWith(option.url))
   }
 
   routeSubs(e: NavigationEnd) {

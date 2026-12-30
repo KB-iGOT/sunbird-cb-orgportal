@@ -226,3 +226,27 @@
  .box-shadow-toolbar {
   box-shadow: 2px 2px 2px 0 #ccc;
  }
+
+// Same box as the header's feature buttons, so the active underline lines up with the other icons
+.dashboard-menu-trigger {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+::ng-deep .dashboard-dropdown {
+  min-width: 200px !important;
+  border-radius: 8px !important;
+
+  // The theme colours every link blue at 80% opacity, and the label has its own text styles
+  a.mat-mdc-menu-item,
+  a.mat-mdc-menu-item .mat-mdc-menu-item-text {
+    color: #000 !important;
+    font-weight: 700 !important;
+    opacity: 1;
+  }
+}
