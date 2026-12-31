@@ -1,0 +1,46 @@
+.dashboard-message {
+  padding: 48px 16px;
+  text-align: center;
+}
+
+// 965px and below; wider screens override the height below
+.iframe-dashboard {
+  width: 94vw;
+  height: 825vh;
+
+  &.not-ready {
+    display: none;
+  }
+
+  @media (min-width: 966px) {
+    height: 625vh;
+  }
+
+  @media (min-width: 1098px) {
+    height: 525vh;
+  }
+
+  @media (min-width: 1233px) {
+    height: 475vh;
+  }
+
+  @media (min-width: 1344px) {
+    height: 425vh;
+  }
+
+  @media (min-width: 1680px) {
+    height: 375vh;
+  }
+
+  @media (min-width: 1848px) {
+    height: 350vh;
+  }
+
+  @media (min-width: 1850px) {
+    height: 325vh;
+  }
+
+  @media (min-width: 2053px) {
+    height: 300vh;
+  }
+}

@@ -1,0 +1,9 @@
+<div class="container-balanced mat-drawer-side">
+  <mat-card-content>
+    <p *ngIf="isLoading" class="dashboard-message" role="status">Loading dashboard...</p>
+    <p *ngIf="errorMessage" class="dashboard-message" role="alert">{{ errorMessage }}</p>
+    <!-- src is set from the component: Angular blocks unsanitised resource URLs in [src] -->
+    <iframe #lookerIframe id="iframeDashboard" src="about:blank" class="iframe-dashboard"
+      [class.not-ready]="isLoading || errorMessage" [title]="dashboardTitle"></iframe>
+  </mat-card-content>
+</div>

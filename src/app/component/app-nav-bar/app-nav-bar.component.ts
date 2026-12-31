@@ -15,6 +15,8 @@ export interface IDashboardMenuOption {
   id: string
   label: string
   url: string
+  /** Looker dashboard that IframeDashboardComponent shows at `url` */
+  lookerURL?: string
   enabled?: boolean
   openInNewTab?: boolean
   toolTip?: string
